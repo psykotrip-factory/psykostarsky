@@ -25,7 +25,7 @@ final class IslandController {
             await old.end(nil, dismissalPolicy: .immediate)
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            lastError = "Live Activities are turned off for Stardive."
+            lastError = "Live Activities are turned off for PsykoStarsky."
             return
         }
         do {
@@ -68,7 +68,7 @@ final class IslandController {
         flush = nil
         guard let activity, let wanted, wanted != shown else { return }
         let countdownBegan = wanted.countdown != nil && shown?.countdown == nil
-        let alert = countdownBegan ? AlertConfiguration(title: "Stardive", body: LocalizedStringResource(stringLiteral: wanted.heard), sound: .default) : nil
+        let alert = countdownBegan ? AlertConfiguration(title: "PsykoStarsky", body: LocalizedStringResource(stringLiteral: wanted.heard), sound: .default) : nil
         await activity.update(ActivityContent(state: wanted, staleDate: nil), alertConfiguration: alert)
         shown = wanted
         lastUpdate = .now

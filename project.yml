@@ -41,16 +41,16 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Stardive
+        CFBundleDisplayName: PsykoStarsky
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
-        NSMicrophoneUsageDescription: Stardive listens for your spoken instructions while a session is running.
-        NSSpeechRecognitionUsageDescription: Stardive turns your speech into instructions on this iPhone.
+        NSMicrophoneUsageDescription: PsykoStarsky listens for your spoken instructions while a session is running.
+        NSSpeechRecognitionUsageDescription: PsykoStarsky turns your speech into instructions on this device.
         NSSupportsLiveActivities: true
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Stardive connects to your local Mac (Ollama / LM Studio) or runner on your Wi-Fi network.
+        NSLocalNetworkUsageDescription: PsykoStarsky connects to your local Mac (Ollama / LM Studio) or runner on your Wi-Fi network.
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad:
@@ -82,7 +82,7 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: Stardive
+        CFBundleDisplayName: PsykoStarsky
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

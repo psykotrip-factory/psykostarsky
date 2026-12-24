@@ -5,41 +5,50 @@ struct ContentView: View {
     @EnvironmentObject private var session: SessionController
     @ObservedObject private var speaker = VoiceSpeaker.shared
     @ObservedObject private var audioRoute = AudioRouteMonitor.shared
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showingSettings = false
 
+    private var isCompact: Bool { sizeClass == .compact }
+
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: isCompact ? 16 : 24) {
             VStack(spacing: 6) {
-                Text("Stardive")
-                    .font(.largeTitle.weight(.bold))
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: .leading) {
-                        HStack(spacing: 4) {
-                            AudioRoutePickerButton()
-                                .frame(width: 34, height: 34)
-                            if !audioRoute.outputName.isEmpty {
-                                Text(audioRoute.outputName)
-                                    .font(.caption2)
-                                    .foregroundStyle(audioRoute.isBluetooth ? .cyan : .secondary)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: 110, alignment: .leading)
-                            }
+                HStack(spacing: 8) {
+                    HStack(spacing: 4) {
+                        AudioRoutePickerButton()
+                            .frame(width: 34, height: 34)
+                        if !audioRoute.outputName.isEmpty {
+                            Text(audioRoute.outputName)
+                                .font(.caption2)
+                                .foregroundStyle(audioRoute.isBluetooth ? .cyan : .secondary)
+                                .lineLimit(1)
+                                .frame(maxWidth: isCompact ? 120 : 160, alignment: .leading)
                         }
-                        .padding(.leading, 16)
                     }
-                    .overlay(alignment: .trailing) {
-                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.glass)
-                            .buttonBorderShape(.circle)
-                            .controlSize(.large)
-                            .accessibilityIdentifier("settings")
-                            .disabled(!session.canConfigure)
-                            .padding(.trailing, 20)
-                    }
-                Text(speaker.isSpeaking ? "🔊 Stardive parle (micro en pause anti-écho)…" : (session.isRunning || session.isStarting ? session.label : "Appuie sur Talk puis parle en français."))
+                    Spacer()
+                    Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(isCompact ? .regular : .large)
+                        .accessibilityIdentifier("settings")
+                        .disabled(!session.canConfigure)
+                }
+                .padding(.horizontal, isCompact ? 16 : 20)
+
+                Image("PsykotripLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: isCompact ? 38 : 48)
+                    .accessibilityLabel("Psykotrip Factory")
+
+                Text("PsykoStarsky")
+                    .font(isCompact ? .title.weight(.bold) : .largeTitle.weight(.bold))
+                Text(speaker.isSpeaking ? "🔊 PsykoStarsky parle (micro en pause anti-écho)…" : (session.isRunning || session.isStarting ? session.label : "Appuie sur Talk puis parle en français."))
                     .font(.subheadline)
                     .foregroundStyle(speaker.isSpeaking ? .cyan : .secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
                 if !session.lastLatencyText.isEmpty {
                     Label(session.lastLatencyText, systemImage: "bolt.fill")
                         .font(.caption.monospacedDigit())
@@ -49,7 +58,7 @@ struct ContentView: View {
                         .background(.cyan.opacity(0.12), in: Capsule())
                 }
             }
-            .padding(.top, 40)
+            .padding(.top, isCompact ? 10 : 24)
 
             LevelBar(level: session.isRunning ? session.level : 0)
                 .frame(height: 6)

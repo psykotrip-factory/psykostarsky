@@ -1,17 +1,18 @@
 # PsykoStarsky
 
-**By Psykotrip Factory** — An iPadOS-first voice & vision AI agent forked and heavily modified from [Stardive](https://github.com/DanielOu1208/stardive) (by Daniel Ou, Apache 2.0) and [iCTRL](https://github.com/OpenMinis/iCTRL) (Apache 2.0).
+**By Psykotrip Factory** — A universal **iPhone & iPadOS** voice & vision AI agent forked and heavily modified from [Stardive](https://github.com/DanielOu1208/stardive) (by Daniel Ou, Apache 2.0) and [iCTRL](https://github.com/OpenMinis/iCTRL) (Apache 2.0).
 
 ## What's New in PsykoStarsky
 
-- **Full iPadOS port**: multi-orientation support (Portrait & Landscape), Split View friendly, and `iCTRL` `XCUICoordinate` + keyboard (`kbBefore`) stability fixes.
+- **Universal iPhone & iPadOS app (`TARGETED_DEVICE_FAMILY = 1,2`)**: adaptive compact header for iPhone and spacious Split View / multi-orientation layout for iPad Pro, with `iCTRL` `XCUICoordinate` + keyboard (`kbBefore`) stability fixes.
+- **Native PsykoStarsky & Psykotrip Factory branding**: renamed display name (`PsykoStarsky`), custom `PSY>KOTRIP FACTORY` AppIcon (`1024×1024`) and in-app chrome badge, updated Widgets / Live Activity, Siri shortcuts, and device-aware UI strings.
 - **Anti-echo & Audio Routing**: `isEchoGated` prevents self-interruption loops; native Bluetooth / AirPlay output route picker (`AudioRoutePicker`).
 - **Neural TTS**: OpenRouter TTS support with **Fish Audio S3 Pro (`:free`)**, ElevenLabs, Gemini TTS, and offline Apple `AVSpeechSynthesizer` fallback.
 - **4 Action Model Modes**:
   1. **Automatic** — OpenRouter cloud (`google/gemini-3.5-flash-lite` → `deepseek/deepseek-v4.1-flash-1214`).
   2. **Free Router Only** — Strictly free OpenRouter models (`openrouter/free` → `google/gemma-4-26b-a4b-it:free`), **no paid fallback**, auto-switches TTS to free Fish Audio S3 Pro.
   3. **Local (Mac / LAN / Tailscale)** — Zero internet, zero cloud API key; connects to **LM Studio** or **Ollama** on your Mac via the included subnet-restricted bridge (`tools/stardive_local_bridge.py`).
-  4. **On-Device (iPad · Airplane Mode)** — Embedded **`llama.xcframework` (Metal GPU + `mtmd`)** with on-demand download of `SmolVLM-500M-Instruct-Q8_0` (`~546 MB`, stored in `Documents/OnDeviceModels`, not bundled in the IPA).
+  4. **On-Device (iPhone / iPad · Airplane Mode)** — Embedded **`llama.xcframework` (Metal GPU + `mtmd`)** with on-demand download of `SmolVLM-500M-Instruct-Q8_0` (`~546 MB`, stored in `Documents/OnDeviceModels`, not bundled in the IPA).
 
 ## Setup & Build
 
@@ -28,7 +29,7 @@
 4. **Generate & build**:
    ```bash
    xcodegen generate
-   xcodebuild -project Stardive.xcodeproj -scheme Stardive -destination "id=<YOUR_IPAD_UDID>" -allowProvisioningUpdates build
+   xcodebuild -project Stardive.xcodeproj -scheme Stardive -destination "id=<YOUR_IPHONE_OR_IPAD_UDID>" -allowProvisioningUpdates build
    ```
 5. **(Optional) Local Mac LAN bridge**:
    ```bash

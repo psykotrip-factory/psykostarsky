@@ -11,7 +11,7 @@ enum AudioOutputMode: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .autoBluetooth: "Bluetooth / Auto"
-        case .speaker: "Haut-parleur iPad"
+        case .speaker: "Haut-parleur"
         }
     }
 
@@ -32,7 +32,7 @@ enum AudioOutputMode: String, CaseIterable, Identifiable {
 }
 
 /// Native iOS/iPadOS AVRoutePickerView wrapper so the user can pick Bluetooth headphones,
-/// AirPods, AirPlay, or iPad speakers directly inside Stardive.
+/// AirPods, AirPlay, or built-in speakers directly inside PsykoStarsky.
 struct AudioRoutePickerButton: UIViewRepresentable {
     var tintColor: UIColor = .systemCyan
     var activeTintColor: UIColor = .systemGreen
@@ -79,7 +79,7 @@ final class AudioRouteMonitor: ObservableObject {
                 || first.portType == .bluetoothHFP
                 || first.portType == .bluetoothLE
         } else {
-            outputName = "iPad"
+            outputName = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
             isBluetooth = false
         }
     }

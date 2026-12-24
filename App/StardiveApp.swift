@@ -23,8 +23,8 @@ struct StardiveApp: App {
 /// Starts a session from the Action Button, Shortcuts or Siri. It opens the app because iOS
 /// only lets an app begin recording and request a Live Activity while it is in front.
 struct StartSessionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Start Stardive"
-    static var description = IntentDescription("Start listening so you can tell your iPhone what to do.")
+    static var title: LocalizedStringResource = "Start PsykoStarsky"
+    static var description = IntentDescription("Start listening so you can tell your iPhone or iPad what to do.")
     static var openAppWhenRun: Bool = true
 
     @MainActor
@@ -39,7 +39,7 @@ struct StardiveShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: StartSessionIntent(),
             phrases: ["Start \(.applicationName)"],
-            shortTitle: "Start Stardive",
+            shortTitle: "Start PsykoStarsky",
             systemImageName: "waveform"
         )
     }

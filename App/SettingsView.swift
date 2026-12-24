@@ -17,7 +17,7 @@ struct SettingsView: View {
                 } header: {
                     Text("API Keys")
                 } footer: {
-                    Label("Keys are stored in this iPhone’s Keychain.", systemImage: "lock.fill")
+                    Label("Keys are stored in this device’s Keychain.", systemImage: "lock.fill")
                 }
 
                 Section("Models") {
@@ -61,7 +61,7 @@ struct SettingsView: View {
                     }
                     Button("Tester la voix") {
                         VoiceSpeaker.shared.speak(
-                            "Salut, Stardive est prêt sur ton iPad avec une vraie voix neurale.",
+                            "Salut, PsykoStarsky est prêt sur ton \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") avec une vraie voix neurale.",
                             backend: session.ttsBackend,
                             voice: session.ttsVoice,
                             languageCode: session.speechLanguage,
@@ -94,14 +94,14 @@ struct SettingsView: View {
                             session.skipActionCountdowns = true
                         }
                     } message: {
-                        Text("Stardive can send messages, post, make payments, or delete items immediately, even if it misunderstands you. You won’t have time to cancel. This stays on until you turn it off.")
+                        Text("PsykoStarsky can send messages, post, make payments, or delete items immediately, even if it misunderstands you. You won’t have time to cancel. This stays on until you turn it off.")
                     }
                 } header: {
                     Text("Safety")
                 } footer: {
                     Text(session.skipActionCountdowns
                          ? "Actions run without a countdown. Turn this off to restore the time to cancel."
-                         : "By default, Stardive gives you three seconds to cancel actions it identifies as risky.")
+                         : "By default, PsykoStarsky gives you three seconds to cancel actions it identifies as risky.")
                 }
 
                 Section("Diagnostics") {
@@ -375,7 +375,7 @@ private struct KeyEditor: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes the key from this iPhone. It won’t revoke it at \(provider.rawValue).")
+            Text("This deletes the key from this device. It won’t revoke it at \(provider.rawValue).")
         }
         .alert("Keychain", isPresented: Binding(get: { storageError != nil }, set: { if !$0 { storageError = nil } })) {
             Button("OK") {}

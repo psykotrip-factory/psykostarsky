@@ -123,7 +123,7 @@ struct OnDeviceActionModel: ActionModel {
         let userText = ActionPrompt.userText(for: request, coordinates: .points)
         let prompt = """
         <|im_start|>User:<image>
-        You control an iPad. Reply with action lines ONLY:
+        You control an iOS device (iPhone or iPad). Reply with action lines ONLY:
         tap <n> | tap_xy <x> <y> | type "<text>" | enter | swipe <up|down|left|right> | home | open "<app>" | say "<short reply>" | done "<words>"
         Prefer tap <n>. End with done when complete.
         \(userText)<end_of_utterance>

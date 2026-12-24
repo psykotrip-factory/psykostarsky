@@ -187,7 +187,7 @@ final class VoiceSpeaker: NSObject, ObservableObject {
         req.timeoutInterval = 6
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("Stardive iPad", forHTTPHeaderField: "X-Title")
+        req.setValue("PsykoStarsky", forHTTPHeaderField: "X-Title")
 
         var body: [String: Any] = [
             "model": backend.rawValue,

@@ -271,7 +271,7 @@ final class SessionController: ObservableObject {
         if actionChoice == .onDevice {
             let manager = OnDeviceModelManager.shared
             guard manager.isDownloaded else {
-                throw Failure.missingKey("Télécharge SmolVLM 500M dans Actions → On-Device (iPad)")
+                throw Failure.missingKey("Télécharge SmolVLM 500M dans Actions → On-Device")
             }
             return OnDeviceActionModel(modelPath: manager.modelPath.path, mmprojPath: manager.mmprojPath.path)
         }
@@ -307,12 +307,12 @@ final class SessionController: ObservableObject {
                 _ = try await client.call("device_info")
                 return client
             } catch let RunnerError.rpc(_, message) where message.contains("Not authorized for performing UI testing actions") {
-                throw RunnerError.invalidResponse("iCTRL a perdu l'autorisation XCUITest sur l'iPad : relance iCTRLUITests-Runner.")
+                throw RunnerError.invalidResponse("iCTRL a perdu l'autorisation XCUITest sur cet appareil : relance iCTRLUITests-Runner.")
             }
         }
         show(.confirming, "Pairing", heard: "Allow the pairing request notification from the runner.")
         let client = RunnerClient(credentials: nil)
-        let credentials = try await client.pair(clientName: "Stardive")
+        let credentials = try await client.pair(clientName: "PsykoStarsky")
         SecretStore.set(String(decoding: try JSONEncoder().encode(credentials), as: UTF8.self), for: .runner)
         show(.thinking, "Starting", heard: "")
         return client

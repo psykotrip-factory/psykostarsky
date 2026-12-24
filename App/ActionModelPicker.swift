@@ -165,9 +165,9 @@ struct ActionModelPicker: View {
 
             Button { choose(.onDevice) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "ipad").foregroundStyle(.purple)
+                    Image(systemName: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone").foregroundStyle(.purple)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("On-Device (iPad · Mode Avion)").font(.body.weight(.medium))
+                        Text("On-Device (\(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") · Mode Avion)").font(.body.weight(.medium))
                         Text("SmolVLM 500M · llama.cpp Metal · sans Mac ni Wi-Fi")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -379,9 +379,9 @@ struct ActionModelPicker: View {
                 Text(manager.status).font(.caption).foregroundStyle(.secondary)
             }
         } header: {
-            Text("On-Device · llama.cpp Metal (iPad)")
+            Text("On-Device · llama.cpp Metal")
         } footer: {
-            Text("100 % hors ligne, sans Mac ni internet. Compatible iPad Pro A12Z (6 Go RAM). Plus lent et moins précis qu'un modèle Mac ou Cloud.")
+            Text("100 % hors ligne, sans Mac ni internet. Compatible iPhone & iPad (A12Z / 6 Go RAM+). Plus lent et moins précis qu'un modèle Mac ou Cloud.")
         }
         .onAppear { manager.refreshSize() }
     }
