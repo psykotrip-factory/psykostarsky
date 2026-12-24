@@ -1,0 +1,19 @@
+.DS_Store
+build/
+DerivedData/
+*.ipa
+xcuserdata/
+*.xcuserstate
+*.xcodeproj/
+Config/Local.xcconfig
+.env
+.build/
+.swiftpm/
+Package.resolved
+__pycache__/
+
+# Per-developer settings
+tools/dev-keys.local.sh
+
+# Large prebuilt MLXC/XCFramework binaries (download with tools/fetch_llama.sh)
+vendor/llama/
