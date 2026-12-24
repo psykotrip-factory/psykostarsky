@@ -7,7 +7,15 @@ import RunnerClient
 import SonioxSpeech
 import StardiveProtocol
 
-/// One voice session: microphone and speech in, actions on the phone, Dynamic Island out.
+struct ChatMessage: Identifiable, Equatable {
+    enum Role: Equatable { case user, agent }
+    let id = UUID()
+    let role: Role
+    let text: String
+    let timestamp = Date()
+}
+
+/// One voice or chat session: microphone and/or typed input in, actions on the device, Dynamic Island out.
 @MainActor
 final class SessionController: ObservableObject {
     typealias Phase = StardiveActivityAttributes.Phase
@@ -76,11 +84,14 @@ final class SessionController: ObservableObject {
     @Published private(set) var heard = ""
     @Published private(set) var utterances: [String] = []
     @Published private(set) var agentReplies: [String] = []
+    @Published private(set) var messages: [ChatMessage] = []
+    @Published private(set) var isChatOnly = false
     @Published private(set) var lastLatencyText = ""
     @Published private(set) var problem = ""
     @Published private(set) var level: Float = 0
 
     private let mic = MicCapture()
+    private var micActive = false
     private var appleSpeech: SpeechPipeline?
     private var inputMonitor: AudioInputMonitor?
     private var speechTask: Task<Void, Never>?
@@ -112,9 +123,9 @@ final class SessionController: ObservableObject {
         if canConfigure { problem = "" }
     }
 
-    /// `listening: false` starts a test session: the microphone runs only to keep the app alive
-    /// in the background, and nothing it picks up is recognised or sent anywhere.
-    func start(listening: Bool = true) async {
+    /// `listening: false` starts a session without speech recognition.
+    /// When `requireMic` is false (interactive text chat), microphone permission and capture are skipped.
+    func start(listening: Bool = true, requireMic: Bool = true, clearHistory: Bool = true) async {
         guard canConfigure else { return }
         isStarting = true
         defer {
@@ -122,19 +133,25 @@ final class SessionController: ObservableObject {
             isStarting = false
         }
         problem = ""
-        utterances = []
-        agentReplies = []
+        if clearHistory {
+            utterances = []
+            agentReplies = []
+            messages = []
+        }
+        isChatOnly = !listening && !requireMic
         lastLatencyText = ""
         lastTask = nil
-        log.add("session started")
+        log.add(isChatOnly ? "chat session started" : "session started")
         phase = .thinking
         label = "Starting"
         heard = ""
         let startup = Task {
             let model = try makeModel()
             if listening { try prepareSpeech() }
-            guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
-            try Task.checkCancellation()
+            if requireMic {
+                guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
+                try Task.checkCancellation()
+            }
             await island.start(.init(phase: .thinking, label: "Starting", heard: ""))
             try Task.checkCancellation()
             let phone = try await connectRunner()
@@ -147,9 +164,15 @@ final class SessionController: ObservableObject {
             modelName = model.name
             if listening {
                 try await startListening(loop: loop)
-            } else {
+                micActive = true
+            } else if requireMic {
                 try mic.start()
+                micActive = true
                 log.add("test session: speech is not recognised")
+            } else {
+                micActive = false
+                speechName = "chat"
+                log.add("chat session ready (no microphone)")
             }
             follow(loop)
         }
@@ -161,24 +184,30 @@ final class SessionController: ObservableObject {
             if !startup.isCancelled { problem = describe(error) }
             await teardown()
             await island.end()
+            isChatOnly = false
             label = "Idle"
             return
         }
 
         isRunning = true
-        monitorInput(listening: listening)
-        startedAt = .now
-        if !island.lastError.isEmpty { problem = island.lastError }
-        meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.isRunning else { return }
-                let stats = self.mic.stats
-                self.inputMonitor?.check(buffers: stats.buffers)
-                if self.inputMonitor?.paused == false, self.level != stats.level {
-                    self.level = stats.level
+        if !listening && !requireMic {
+            show(.listening, "Chat prêt", heard: "")
+        }
+        if micActive {
+            monitorInput(listening: listening)
+            meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.isRunning else { return }
+                    let stats = self.mic.stats
+                    self.inputMonitor?.check(buffers: stats.buffers)
+                    if self.inputMonitor?.paused == false, self.level != stats.level {
+                        self.level = stats.level
+                    }
                 }
             }
         }
+        startedAt = .now
+        if !island.lastError.isEmpty { problem = island.lastError }
     }
 
     func stop() async {
@@ -191,6 +220,7 @@ final class SessionController: ObservableObject {
         isStopping = true
         defer { isStopping = false }
         isRunning = false
+        isChatOnly = false
         await teardown()
         level = 0
         label = "Idle"
@@ -206,6 +236,7 @@ final class SessionController: ObservableObject {
         work.forEach { $0.cancel() }
         work = []
         let recognizer = detachInput()
+        micActive = false
         speechName = "off"
         let previous = loop
         loop = nil
@@ -410,7 +441,7 @@ final class SessionController: ObservableObject {
             await loop.handle(partial: text)
         case .utterance(let text):
             guard !VoiceSpeaker.shared.isEchoGated else { return }
-            utterances.append(text)
+            appendUserMessage(text)
             log.add("heard: \(text)")
             await loop.handle(utterance: text)
         case .failed(let reason):
@@ -420,10 +451,35 @@ final class SessionController: ObservableObject {
         }
     }
 
+    /// Sends a typed chat message to the agent. If no session is running yet, starts a chat-only
+    /// session (no microphone required) using the currently selected action model.
+    func sendChat(_ rawText: String) async {
+        let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isStopping else { return }
+        problem = ""
+        if !isRunning {
+            guard !isStarting else { return }
+            await start(listening: false, requireMic: false, clearHistory: false)
+        }
+        guard let loop else { return }
+        appendUserMessage(text)
+        log.add("chat: \(text)")
+        await loop.handle(utterance: text)
+    }
+
+    func clearChat() {
+        utterances = []
+        agentReplies = []
+        messages = []
+        heard = ""
+        problem = ""
+        lastLatencyText = ""
+    }
+
     /// Sends text through the loop as if it had been spoken. For tests.
     func inject(utterance text: String) async {
         guard let loop, !text.isEmpty else { return }
-        utterances.append(text)
+        appendUserMessage(text)
         log.add("injected: \(text)")
         await loop.handle(utterance: text)
     }
@@ -492,10 +548,18 @@ final class SessionController: ObservableObject {
         show(phase, status.label, heard: detail, countdown: status.countdown.map { Int($0.rounded(.up)) })
     }
 
+    private func appendUserMessage(_ text: String) {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        utterances.append(cleaned)
+        messages.append(ChatMessage(role: .user, text: cleaned))
+    }
+
     private func appendAgentReply(_ text: String) {
         let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, agentReplies.last != cleaned else { return }
         agentReplies.append(cleaned)
+        messages.append(ChatMessage(role: .agent, text: cleaned))
     }
 
     private func show(_ phase: Phase, _ label: String, heard: String, countdown: Int? = nil) {

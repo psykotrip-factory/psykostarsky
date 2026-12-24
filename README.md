@@ -6,6 +6,7 @@
 
 - **Universal iPhone & iPadOS app (`TARGETED_DEVICE_FAMILY = 1,2`)**: adaptive compact header for iPhone and spacious Split View / multi-orientation layout for iPad Pro, with `iCTRL` `XCUICoordinate` + keyboard (`kbBefore`) stability fixes.
 - **Native PsykoStarsky & Psykotrip Factory branding**: renamed display name (`PsykoStarsky`), custom `PSY>KOTRIP FACTORY` AppIcon (`1024×1024`) and in-app chrome badge, updated Widgets / Live Activity, Siri shortcuts, and device-aware UI strings.
+- **Native text Chat mode**: chronological user/agent message bubbles with auto-scroll, copyable text, and clear button — starts mic-free when typing from idle, or mixes seamlessly with voice inside an active `Talk` session.
 - **Anti-echo & Audio Routing**: `isEchoGated` prevents self-interruption loops; native Bluetooth / AirPlay output route picker (`AudioRoutePicker`).
 - **Neural TTS**: OpenRouter TTS support with **Fish Audio S3 Pro (`:free`)**, ElevenLabs, Gemini TTS, and offline Apple `AVSpeechSynthesizer` fallback.
 - **4 Action Model Modes**:
