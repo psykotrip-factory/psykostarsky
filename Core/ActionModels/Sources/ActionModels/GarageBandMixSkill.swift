@@ -38,7 +38,7 @@ public enum GarageBandMixSkill {
           • Elements list appends `[WxH]` to Sliders/Steppers/ValueIndicators — compute `drag` endpoints directly from the element center `(cx, cy)` and its real width `W` / height `H`.
           • Horizontal sliders (Track Volume, Pan, Horizontal EQ): drag RIGHT = louder / Right (R), LEFT = quieter / Left (L).
           • Vertical faders & rotary knobs: drag UP = louder / higher value, DOWN = quieter / lower value.
-          • Calibrated step size:
+          • Prefer `drag <from_x> <from_y> <to_x> <to_y>` (spaces, not arrows) with calibrated step size:
             – Subtle tweak (±1 to 2 dB / slight pan): drag ~6% of track length (`duration` 0.4).
             – Medium tweak (±3 to 6 dB): drag ~14% of track length (`duration` 0.45).
             – Large move (>6 dB): drag ~25% max, then re-observe before continuing.

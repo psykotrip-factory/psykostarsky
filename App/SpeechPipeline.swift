@@ -22,6 +22,8 @@ final class SpeechPipeline {
     var onPartial: ((String) -> Void)?
     /// Called on the main queue once per finished utterance.
     var onUtterance: ((String) -> Void)?
+    /// Called on the main queue if recognition hits a real non-silence error.
+    var onError: ((String) -> Void)?
 
     /// Seconds without a transcript change that end an utterance.
     var endpointSilence: TimeInterval = 0.45
@@ -46,6 +48,8 @@ final class SpeechPipeline {
     private var current = ""
     private var endpoint: DispatchWorkItem?
     private var running = false
+    private var triedServerFallback = false
+    private var preferServerRecognition = false
     private(set) var onDevice = false
     private(set) var restarts = 0
     private(set) var lastError = ""
@@ -87,7 +91,7 @@ final class SpeechPipeline {
         guard running, let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        onDevice = recognizer.supportsOnDeviceRecognition
+        onDevice = !preferServerRecognition && recognizer.supportsOnDeviceRecognition
         request.requiresOnDeviceRecognition = onDevice
 
         lock.lock()
@@ -130,8 +134,19 @@ final class SpeechPipeline {
             }
         }
         if let error {
-            // Long silences end a task with an error; start a fresh one.
-            lastError = (error as NSError).localizedDescription
+            let nsErr = error as NSError
+            lastError = nsErr.localizedDescription
+            // If offline on-device French pack isn't installed/available, retry via Apple server speech automatically.
+            if onDevice, !triedServerFallback, current.isEmpty, nsErr.code != 1110 {
+                triedServerFallback = true
+                preferServerRecognition = true
+                finishUtterance(restartAfter: 0.15)
+                return
+            }
+            // Code 1110 = "No speech detected" (normal during silence). Surface real errors.
+            if nsErr.code != 1110 && nsErr.code != 216 && nsErr.code != 301 {
+                onError?("Dictée Apple : \(nsErr.localizedDescription)")
+            }
             finishUtterance(restartAfter: 0.3)
         }
     }

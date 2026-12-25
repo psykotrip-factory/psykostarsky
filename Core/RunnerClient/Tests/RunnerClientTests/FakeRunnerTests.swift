@@ -235,7 +235,7 @@ final class FakeRunnerTests: XCTestCase {
     }
 
     func testMismatchedRunnerAndTreeSizesCannotGuideATap() async throws {
-        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 0, count: 1024)
         let runner = try await FakeRunner { call in
             switch call.method {
             case "page_source": .result(["source": "Application, {{0, 0}, {956, 440}}\n  Button, label: 'Bad', {{10, 10}, {40, 40}}"])
@@ -253,7 +253,7 @@ final class FakeRunnerTests: XCTestCase {
     }
 
     func testObserveFallsBackToScreenshotWhenAXSnapshotFails() async throws {
-        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 0, count: 1024)
         let runner = try await FakeRunner { call in
             switch call.method {
             case "screenshot":
@@ -273,7 +273,7 @@ final class FakeRunnerTests: XCTestCase {
     }
 
     func testObserveResetsAndRetriesWhenUIChannelIsUnhealthy() async throws {
-        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 0, count: 1024)
         var shotAttempts = 0
         let runner = try await FakeRunner { call in
             switch call.method {
@@ -298,7 +298,7 @@ final class FakeRunnerTests: XCTestCase {
     }
 
     func testObserveReadsTheTreeAndTheImageTogether() async throws {
-        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 0, count: 1024)
         let source = """
         Application, label: 'Notes', {{0, 0}, {440, 956}}
           Button, label: 'New Note', id: 'compose', {{380, 66}, {44, 44}}
@@ -332,6 +332,43 @@ final class FakeRunnerTests: XCTestCase {
             .init("page_source", ["visible_only": true, "include_scroll": false, "probe_keyboard": false]),
             .init("screenshot", ["format": "jpeg", "scale": 1, "quality": 0.28]),
         ])
+    }
+
+    func testBlindCaptureThrowsImmediately() async throws {
+        let tiny = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3])
+        let runner = try await FakeRunner { call in
+            switch call.method {
+            case "screenshot":
+                .result(["data": .string(tiny.base64EncodedString()), "point_width": 1, "point_height": 1])
+            default:
+                .rpcError(code: -32601, message: "Unexpected call \(call.method)")
+            }
+        }
+        defer { runner.stop() }
+        do {
+            _ = try await runner.client().observe(includeImage: true)
+            XCTFail("Expected blind capture error")
+        } catch RunnerError.invalidResponse(let detail) {
+            XCTAssertTrue(detail.contains("blind capture"), detail)
+        }
+        XCTAssertEqual(runner.calls.map(\.method), ["screenshot"])
+
+        let smallPayloadRunner = try await FakeRunner { call in
+            switch call.method {
+            case "screenshot":
+                .result(["data": .string(tiny.base64EncodedString()), "point_width": 1194, "point_height": 834])
+            default:
+                .rpcError(code: -32601, message: "Unexpected call \(call.method)")
+            }
+        }
+        defer { smallPayloadRunner.stop() }
+        do {
+            _ = try await smallPayloadRunner.client().observe(includeImage: true)
+            XCTFail("Expected blind capture error for tiny payload")
+        } catch RunnerError.invalidResponse(let detail) {
+            XCTAssertTrue(detail.contains("blind capture"), detail)
+        }
+        XCTAssertEqual(smallPayloadRunner.calls.map(\.method), ["screenshot"])
     }
 
     func testObserveWithoutARootAsksDeviceInfoForTheScreenOnce() async throws {

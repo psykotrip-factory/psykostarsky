@@ -6,6 +6,7 @@ public enum OpenRouterRouting: String, CaseIterable, Sendable {
 
 public enum ActionPreset: String, CaseIterable, Sendable {
     case deepSeek = "deepseek/deepseek-v4.1-flash-1214"
+    case hyFlash = "tencent/hy4.1-flash"
     case haiku = "anthropic/claude-haiku-5.5"
     case geminiLite = "google/gemini-3.5-flash-lite"
     case terra = "openai/gpt-6.1-terra"
@@ -80,7 +81,16 @@ extension ChatCompletionsActionModel {
         switch ActionPreset(rawValue: id) {
         case .deepSeek:
             config.name = "deepseek-v4.1-flash"
-            config.timeout = 4.5
+            config.timeout = 7.0
+            config.extraBody["reasoning"] = ["effort": "none"]
+            config.extraBody["provider"] = [
+                "sort": "latency",
+                "allow_fallbacks": true
+            ]
+        case .hyFlash:
+            config.name = "hy4.1-flash"
+            config.timeout = 7.0
+            config.extraBody["reasoning"] = ["effort": "none"]
             config.extraBody["provider"] = [
                 "sort": "latency",
                 "allow_fallbacks": true
@@ -130,7 +140,6 @@ extension ChatCompletionsActionModel {
             let sort: String
             switch routing {
             case .ultrafast:
-                config.extraBody["service_tier"] = "ultrafast"
                 sort = "latency"
             case .recommended, .latency: sort = "latency"
             case .throughput, .price: sort = routing.rawValue

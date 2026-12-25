@@ -46,6 +46,16 @@ final class SessionController: ObservableObject {
     @Published var skipActionCountdowns = UserDefaults.standard.bool(forKey: "skipActionCountdowns") {
         didSet { UserDefaults.standard.set(skipActionCountdowns, forKey: "skipActionCountdowns") }
     }
+    @Published var predictiveMode = UserDefaults.standard.object(forKey: "predictiveMode") == nil
+        ? true
+        : UserDefaults.standard.bool(forKey: "predictiveMode") {
+        didSet { UserDefaults.standard.set(predictiveMode, forKey: "predictiveMode") }
+    }
+    @Published var fastSettling = UserDefaults.standard.object(forKey: "fastSettling") == nil
+        ? true
+        : UserDefaults.standard.bool(forKey: "fastSettling") {
+        didSet { UserDefaults.standard.set(fastSettling, forKey: "fastSettling") }
+    }
     @Published var speakResponses = UserDefaults.standard.object(forKey: "speakResponses") == nil
         ? true
         : UserDefaults.standard.bool(forKey: "speakResponses") {
@@ -109,6 +119,29 @@ final class SessionController: ObservableObject {
     private var log = SessionLog()
 
     private init() {
+        // One-time fix: clear stuck DeepSeek `effort: max` + broken `ultrafast` tier that stalled real-time actions.
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "migratedDeepSeekEffortV1") {
+            defaults.set(true, forKey: "migratedDeepSeekEffortV1")
+            if actionCatalog.routing == .ultrafast {
+                defaults.set(OpenRouterRouting.recommended.rawValue, forKey: "actionRouting")
+                actionCatalog.routing = .recommended
+            }
+            actionCatalog.clearSavedEffort(for: "deepseek/deepseek-v4.1-flash-1214")
+            if actionChoice == .model("deepseek/deepseek-v4.1-flash-1214") {
+                actionChoice = .automatic
+            }
+        }
+        // One-time fix: clear `automatic: high` reasoning effort and switch away from Soniox if needed
+        // so French voice recognition works reliably out of the box via Apple Speech (fr-FR).
+        if !defaults.bool(forKey: "migratedVoiceAndEffortV2") {
+            defaults.set(true, forKey: "migratedVoiceAndEffortV2")
+            actionCatalog.clearAllEfforts()
+            actionCatalog.routing = .recommended
+            actionChoice = .automatic
+            voiceChoice = .apple
+            speechLanguage = "fr-FR"
+        }
         NotificationCenter.default.addObserver(forName: .stardiveStopRequested, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.stop() }
         }
@@ -159,6 +192,9 @@ final class SessionController: ObservableObject {
             self.phone = phone
             var config = AgentLoopConfig()
             if skipActionCountdowns { config.confirmationSeconds = 0 }
+            let allowsEarlyStart = listening && actionChoice != .freeOnly && actionChoice != .local && actionChoice != .onDevice
+            config.startsWhileSpeaking = predictiveMode && allowsEarlyStart
+            if fastSettling { config.settling = FastSettling(delay: 0.18) }
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
             modelName = model.name
@@ -387,6 +423,13 @@ final class SessionController: ObservableObject {
                     await self?.receive(.utterance(text), from: loop)
                 }
             }
+            appleSpeech.onError = { [weak self, weak appleSpeech] message in
+                Task { @MainActor in
+                    guard let appleSpeech, self?.appleSpeech === appleSpeech else { return }
+                    self?.log.add("speech warn: \(message)")
+                    self?.problem = message
+                }
+            }
             try mic.start(.native { buffer in
                 guard !VoiceSpeaker.shared.isEchoGated else { return }
                 appleSpeech.append(buffer)
@@ -441,6 +484,14 @@ final class SessionController: ObservableObject {
             await loop.handle(partial: text)
         case .utterance(let text):
             guard !VoiceSpeaker.shared.isEchoGated else { return }
+            if let cmd = ObsidianCommand.parse(text) {
+                appendUserMessage(text)
+                log.add("obsidian: \(text)")
+                let reply = await ObsidianClient.run(cmd)
+                appendAgentReply(reply)
+                if speakResponses { VoiceSpeaker.shared.speak(reply.components(separatedBy: "\n").first ?? reply, backend: ttsBackend, voice: ttsVoice, languageCode: speechLanguage) }
+                return
+            }
             appendUserMessage(text)
             log.add("heard: \(text)")
             await loop.handle(utterance: text)
@@ -457,6 +508,14 @@ final class SessionController: ObservableObject {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isStopping else { return }
         problem = ""
+        if let cmd = ObsidianCommand.parse(text) {
+            appendUserMessage(text)
+            log.add("obsidian: \(text)")
+            let reply = await ObsidianClient.run(cmd)
+            appendAgentReply(reply)
+            if speakResponses { VoiceSpeaker.shared.speak(reply.components(separatedBy: "\n").first ?? reply, backend: ttsBackend, voice: ttsVoice, languageCode: speechLanguage) }
+            return
+        }
         if !isRunning {
             guard !isStarting else { return }
             await start(listening: false, requireMic: false, clearHistory: false)

@@ -117,7 +117,7 @@ struct ActionModelPicker: View {
                     Image(systemName: "sparkles").foregroundStyle(.tint)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Automatic").font(.body.weight(.medium))
-                        Text("DeepSeek V4.1 Flash → Claude Haiku 5.5 (éco & précis)")
+                        Text("DeepSeek V4.1 Flash → HY4.1 Flash (rapide & éco)")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -187,6 +187,7 @@ struct ActionModelPicker: View {
     private func recommendation(for id: String) -> String {
         switch ActionPreset(rawValue: id) {
         case .deepSeek: "Tries Modal Fast, Fireworks Ultrafast, then Particle Fast. These tiers can cost more."
+        case .hyFlash: "Tencent HY4.1 Flash with reasoning off: fast and clean action lines."
         case .terra: "Tries OpenAI Fast before standard. Priority pricing may apply."
         default: "Prefers the lowest response latency."
         }

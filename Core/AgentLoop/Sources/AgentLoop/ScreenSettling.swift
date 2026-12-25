@@ -72,3 +72,23 @@ public struct ElementListSettling: ScreenSettling {
         return looked ? look : try await phone.observe(includeImage: true)
     }
 }
+
+/// Low-latency single-look settling: waits briefly for taps/drags to land and reads the screen
+/// once without redundant `page_source` polling. Ideal for live apps with moving meters/playheads
+/// (such as GarageBand), saving ~350–1,100 ms on every turn.
+public struct FastSettling: ScreenSettling {
+    public var delay: TimeInterval
+
+    public init(delay: TimeInterval = 0.18) {
+        self.delay = delay
+    }
+
+    public func waitUntilSettled(phone: any PhoneControl, clock: any AgentClock) async throws {
+        try await clock.sleep(seconds: delay)
+    }
+
+    public func settledLook(phone: any PhoneControl, clock: any AgentClock) async throws -> Observation {
+        try await clock.sleep(seconds: delay)
+        return try await phone.observe(includeImage: true)
+    }
+}

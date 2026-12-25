@@ -133,6 +133,17 @@ final class ActionCatalog {
         return value
     }
 
+    /// Resets any stuck heavy reasoning effort (e.g. `max` / `high`) that stalls real-time UI actions.
+    func clearSavedEffort(for modelID: String) {
+        efforts.removeValue(forKey: modelID)
+        defaults.set(efforts, forKey: "actionEfforts")
+    }
+
+    func clearAllEfforts() {
+        efforts = [:]
+        defaults.set(efforts, forKey: "actionEfforts")
+    }
+
     func setEffort(_ value: String?, for choice: ActionChoice) {
         efforts[choice.rawValue] = value
         defaults.set(efforts, forKey: "actionEfforts")
@@ -154,7 +165,7 @@ final class ActionCatalog {
             effort: effort(for: choice), providerTag: provider(for: choice))
         switch choice {
         case .automatic:
-            return (primary, .openRouterModel(id: ActionPreset.haiku.rawValue, apiKey: apiKey, routing: routing))
+            return (primary, .openRouterModel(id: ActionPreset.hyFlash.rawValue, apiKey: apiKey, routing: routing))
         case .freeOnly:
             return (primary, .openRouterModel(id: ActionChoice.freeFallbackID, apiKey: apiKey, routing: routing))
         case .local, .onDevice:

@@ -6,6 +6,7 @@ extension ActionPreset {
     var title: String {
         switch self {
         case .deepSeek: "DeepSeek V4.1 Flash"
+        case .hyFlash: "Tencent HY4.1 Flash"
         case .haiku: "Claude Haiku 5.5"
         case .geminiLite: "Gemini 3.5 Flash-Lite"
         case .terra: "GPT-6.1 Terra"
@@ -54,6 +55,7 @@ enum ActionChoice: Equatable, RawRepresentable {
         case "local": self = .local
         case "onDevice": self = .onDevice
         case "deepSeek": self = .model(ActionPreset.deepSeek.rawValue)
+        case "hyFlash": self = .model(ActionPreset.hyFlash.rawValue)
         case "haiku": self = .model(ActionPreset.haiku.rawValue)
         case "terra": self = .model(ActionPreset.terra.rawValue)
         case "gemini": self = .model(ActionPreset.gemini.rawValue)

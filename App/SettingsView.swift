@@ -27,6 +27,15 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Mode Prédictif (démarrer en parlant)", isOn: $session.predictiveMode)
+                    Toggle("Capture rapide (skip double poll)", isOn: $session.fastSettling)
+                } header: {
+                    Text("Vitesse & Prédiction")
+                } footer: {
+                    Text("Le Mode Prédictif lance les actions sûres dès les 2 premiers mots (auto-désactivé en mode Gratuit / Local / Avion pour éviter les appels inutiles). La Capture rapide supprime le double scan UI et gagne ~0,35–1,1 s par action — idéal dans GarageBand.")
+                }
+
+                Section {
                     Toggle("Réponse vocale (TTS)", isOn: $session.speakResponses)
                     Picker("Moteur de voix (OpenRouter)", selection: $session.ttsBackend) {
                         ForEach(TTSBackend.allCases) { backend in
@@ -104,6 +113,20 @@ struct SettingsView: View {
                          : "By default, PsykoStarsky gives you three seconds to cancel actions it identifies as risky.")
                 }
 
+                Section("Obsidian Vault (Mac)") {
+                    NavigationLink {
+                        ObsidianSettingsView()
+                    } label: {
+                        HStack {
+                            Label("Coffre Obsidian", systemImage: "books.vertical.fill")
+                            Spacer()
+                            Text(ObsidianClient.isConfigured ? "Configuré" : "À régler")
+                                .font(.caption)
+                                .foregroundStyle(ObsidianClient.isConfigured ? .green : .secondary)
+                        }
+                    }
+                }
+
                 Section("Diagnostics") {
                     NavigationLink("Inspecter écran iCTRL (/look)") { LookInspectorView() }
                     NavigationLink("Journal session (logs)") { SessionLogsView() }
@@ -119,6 +142,71 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+}
+
+private struct ObsidianSettingsView: View {
+    @State private var bridgeURL = ObsidianClient.baseURLString
+    @State private var tokenDraft = ""
+    @State private var tokenSaved = SecretStore.get(.obsidian) != nil
+    @State private var testing = false
+    @State private var status = ""
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("http://YOUR_MAC_IP:11440", text: $bridgeURL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .onChange(of: bridgeURL) { _, v in ObsidianClient.baseURLString = v }
+                SecureField(tokenSaved ? "Token enregistré (Coller pour remplacer)" : "Token Obsidian Bridge", text: $tokenDraft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Enregistrer le token") {
+                    let clean = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !clean.isEmpty else { return }
+                    SecretStore.set(clean, for: .obsidian)
+                    tokenSaved = true
+                    tokenDraft = ""
+                    status = "Token enregistré dans le Trousseau."
+                }
+                .disabled(tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } header: {
+                Text("Connexion Mac (Wi-Fi / Tailscale)")
+            } footer: {
+                Text("Commandes vocales ou Chat instantanées :\n• « obsidian status »\n• « obsidian cherche mix vocal »\n• « obsidian note BPM 138 sur le beat trap »\n• « obsidian lis MEMORY.md »")
+            }
+
+            Section {
+                Button {
+                    testing = true
+                    status = ""
+                    Task {
+                        defer { testing = false }
+                        do {
+                            let info = try await ObsidianClient.health()
+                            status = "OK · \(info.vault) (\(info.notes) notes)"
+                        } catch {
+                            status = "Erreur : \(error.localizedDescription)"
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Label("Tester la connexion", systemImage: "network")
+                        Spacer()
+                        if testing { ProgressView() }
+                    }
+                }
+                .disabled(testing)
+                if !status.isEmpty {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(status.hasPrefix("OK") ? .green : .orange)
+                }
+            }
+        }
+        .navigationTitle("Obsidian Vault")
     }
 }
 

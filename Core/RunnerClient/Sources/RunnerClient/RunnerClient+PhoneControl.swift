@@ -249,12 +249,21 @@ extension RunnerClient: PhoneControl {
     }
 
     private func screenshot() async throws -> (jpeg: Data, width: Double?, height: Double?) {
-        let quality = lastAppBundleID.lowercased().contains("garageband") ? 0.52 : 0.28
+        let quality = lastAppBundleID.lowercased().contains("garageband") ? 0.35 : 0.28
         let shot = try await callReadOnly("screenshot", ["format": "jpeg", "scale": 1, "quality": .number(quality)])
         guard let encoded = shot["data"]?.stringValue, let jpeg = Data(base64Encoded: encoded) else {
             throw RunnerError.invalidResponse("screenshot returned no base64 image data")
         }
-        return (jpeg, shot["point_width"]?.doubleValue, shot["point_height"]?.doubleValue)
+        let width = shot["point_width"]?.doubleValue
+        let height = shot["point_height"]?.doubleValue
+        let tooSmallDimensions = (width.map { $0 > 0 && $0 <= 16 } == true)
+            || (height.map { $0 > 0 && $0 <= 16 } == true)
+        if tooSmallDimensions || jpeg.count < 800 {
+            throw RunnerError.invalidResponse(
+                "iCTRL returned a blind capture (\(jpeg.count) B, \(Int(width ?? 0))×\(Int(height ?? 0))): check if a system prompt or permission alert is covering the runner."
+            )
+        }
+        return (jpeg, width, height)
     }
 
     /// Sends all the taps in one `tap_points` call, in order.
