@@ -1,6 +1,17 @@
 # PsykoStarsky
 
-**By Psykotrip Factory** — A universal **iPhone & iPadOS** voice & vision AI agent forked and heavily modified from [Stardive](https://github.com/DanielOu1208/stardive) (by Daniel Ou, Apache 2.0) and [iCTRL](https://github.com/OpenMinis/iCTRL) (Apache 2.0).
+<p>
+  <a href="https://github.com/psykotrip-factory/psykostarsky/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.0-00f0ff?style=flat-square" alt="Release v1.0.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-8b5cf6?style=flat-square" alt="License: Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/platform-iPhone%20%26%20iPadOS-ff2ea6?style=flat-square" alt="iPhone & iPadOS">
+  <a href="https://psykotrip-factory.github.io/psykostarsky/"><img src="https://img.shields.io/badge/site-GitHub%20Pages-1fe4a3?style=flat-square" alt="Live Site"></a>
+  <a href="https://youtu.be/m0kHDl_-8bU"><img src="https://img.shields.io/badge/demo-YouTube-ff0000?style=flat-square&logo=youtube&logoColor=white" alt="YouTube Demo"></a>
+  <a href="https://github.com/psykotrip-factory/psykostarsky/stargazers"><img src="https://img.shields.io/github/stars/psykotrip-factory/psykostarsky?style=flat-square&color=ffbb2e" alt="GitHub Stars"></a>
+</p>
+
+**By Psykotrip Factory** — A universal **iPhone & iPadOS** voice, vision & chat AI agent (open-source alternative / fork heavily modified from [Stardive](https://github.com/DanielOu1208/stardive) by Daniel Ou, Apache 2.0, and [iCTRL](https://github.com/OpenMinis/iCTRL), Apache 2.0).
+
+🌐 **Website:** https://psykotrip-factory.github.io/psykostarsky/ · ▶ **Live Demo:** https://youtu.be/m0kHDl_-8bU · 𝕏 **Updates:** https://x.com/psykotripFactor · 📸 **IG:** https://www.instagram.com/psykotripman/
 
 ## What's New in PsykoStarsky
 
