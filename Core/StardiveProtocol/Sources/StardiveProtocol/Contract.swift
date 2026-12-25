@@ -82,6 +82,9 @@ public enum SwipeDirection: String, Sendable, Codable, CaseIterable {
 ///
 ///     tap <number>              a listed element
 ///     tap_xy <x> <y>            a point, in points, when no listed element fits
+///     double_tap <x> <y>        double-tap a point (e.g. reset a fader or knob)
+///     long_press <x> <y> [sec]  press and hold a point for context menus
+///     drag <x1> <y1> <x2> <y2> [sec]  drag a slider, fader, knob, EQ band or region
 ///     type "<text>"             into the focused field
 ///     enter                     the keyboard's Return, Search or Send key
 ///     swipe <up|down|left|right>
@@ -94,6 +97,9 @@ public enum SwipeDirection: String, Sendable, Codable, CaseIterable {
 public enum Action: Sendable, Equatable {
     case tap(element: Int)
     case tapPoint(x: Double, y: Double)
+    case doubleTap(x: Double, y: Double)
+    case longPress(x: Double, y: Double, duration: Double = 0.7)
+    case drag(fromX: Double, fromY: Double, toX: Double, toY: Double, duration: Double = 0.45)
     case type(text: String)
     case enter
     case swipe(SwipeDirection)

@@ -124,7 +124,7 @@ struct OnDeviceActionModel: ActionModel {
         let prompt = """
         <|im_start|>User:<image>
         You control an iOS device (iPhone or iPad). Reply with action lines ONLY:
-        tap <n> | tap_xy <x> <y> | type "<text>" | enter | swipe <up|down|left|right> | home | open "<app>" | say "<short reply>" | done "<words>"
+        tap <n> | tap_xy <x> <y> | double_tap <x> <y> | long_press <x> <y> | drag <x1> <y1> <x2> <y2> | type "<text>" | enter | swipe <up|down|left|right> | home | open "<app>" | say "<short reply>" | done "<words>"
         Prefer tap <n>. End with done when complete.
         \(userText)<end_of_utterance>
         Assistant:

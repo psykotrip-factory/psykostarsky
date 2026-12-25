@@ -6,6 +6,7 @@ public enum OpenRouterRouting: String, CaseIterable, Sendable {
 
 public enum ActionPreset: String, CaseIterable, Sendable {
     case deepSeek = "deepseek/deepseek-v4.1-flash-1214"
+    case haiku = "anthropic/claude-haiku-5.5"
     case geminiLite = "google/gemini-3.5-flash-lite"
     case terra = "openai/gpt-6.1-terra"
     case gemini = "google/gemini-3.5-flash"
@@ -80,6 +81,13 @@ extension ChatCompletionsActionModel {
         case .deepSeek:
             config.name = "deepseek-v4.1-flash"
             config.timeout = 4.5
+            config.extraBody["provider"] = [
+                "sort": "latency",
+                "allow_fallbacks": true
+            ]
+        case .haiku:
+            config.name = "claude-haiku-5.5"
+            config.timeout = 8
             config.extraBody["provider"] = [
                 "sort": "latency",
                 "allow_fallbacks": true

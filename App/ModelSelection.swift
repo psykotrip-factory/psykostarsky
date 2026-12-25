@@ -6,6 +6,7 @@ extension ActionPreset {
     var title: String {
         switch self {
         case .deepSeek: "DeepSeek V4.1 Flash"
+        case .haiku: "Claude Haiku 5.5"
         case .geminiLite: "Gemini 3.5 Flash-Lite"
         case .terra: "GPT-6.1 Terra"
         case .gemini: "Gemini 3.5 Flash"
@@ -38,7 +39,7 @@ enum ActionChoice: Equatable, RawRepresentable {
 
     var primaryID: String {
         switch self {
-        case .automatic: ActionPreset.geminiLite.rawValue
+        case .automatic: ActionPreset.deepSeek.rawValue
         case .freeOnly: Self.freeRouterID
         case .local: "local"
         case .onDevice: "onDevice"
@@ -53,6 +54,7 @@ enum ActionChoice: Equatable, RawRepresentable {
         case "local": self = .local
         case "onDevice": self = .onDevice
         case "deepSeek": self = .model(ActionPreset.deepSeek.rawValue)
+        case "haiku": self = .model(ActionPreset.haiku.rawValue)
         case "terra": self = .model(ActionPreset.terra.rawValue)
         case "gemini": self = .model(ActionPreset.gemini.rawValue)
         case "opus": self = .model(ActionPreset.opus.rawValue)

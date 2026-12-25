@@ -33,7 +33,7 @@ extension Observation {
     func target(of action: Action) -> ScreenElement? {
         switch action {
         case .tap(let index): element(index)
-        case .tapPoint(let x, let y): element(atX: x, y: y)
+        case .tapPoint(let x, let y), .doubleTap(let x, let y), .longPress(let x, let y, _): element(atX: x, y: y)
         default: nil
         }
     }
@@ -43,7 +43,7 @@ extension Observation {
     func point(of action: Action) -> (x: Double, y: Double)? {
         switch action {
         case .tap(let index): element(index).map { ($0.centerX, $0.centerY) }
-        case .tapPoint(let x, let y): (x, y)
+        case .tapPoint(let x, let y), .doubleTap(let x, let y), .longPress(let x, let y, _): (x, y)
         default: nil
         }
     }
@@ -78,6 +78,13 @@ extension Observation {
             "there is no element \(index) on the screen"
         case .tapPoint(let x, let y) where x < 0 || y < 0 || x > width || y > height:
             "the point is off the screen"
+        case .doubleTap(let x, let y) where x < 0 || y < 0 || x > width || y > height:
+            "the point is off the screen"
+        case .longPress(let x, let y, _) where x < 0 || y < 0 || x > width || y > height:
+            "the point is off the screen"
+        case .drag(let fx, let fy, let tx, let ty, _)
+            where fx < 0 || fy < 0 || fx > width || fy > height || tx < 0 || ty < 0 || tx > width || ty > height:
+            "the drag endpoint is off the screen"
         default:
             nil
         }

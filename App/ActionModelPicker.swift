@@ -117,7 +117,7 @@ struct ActionModelPicker: View {
                     Image(systemName: "sparkles").foregroundStyle(.tint)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Automatic").font(.body.weight(.medium))
-                        Text("DeepSeek first, then GPT if needed")
+                        Text("DeepSeek V4.1 Flash → Claude Haiku 5.5 (éco & précis)")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()

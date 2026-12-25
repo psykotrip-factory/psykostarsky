@@ -46,6 +46,8 @@ extension RunnerClient: PhoneControl {
         }
         let nodes = PageSource.parse(source)
         let root = nodes.first { $0.kind == "Application" }
+        let observedAppID = tree["bundle_id"]?.stringValue ?? ""
+        if !observedAppID.isEmpty { lastAppBundleID = observedAppID }
         var screen = try await screen(root: root)
         var effectiveImage = image
         var effectiveNodes = nodes
@@ -200,6 +202,16 @@ extension RunnerClient: PhoneControl {
         switch action {
         case .tap, .tapPoint:
             try await tap([try point(of: action, in: observation)])
+        case .doubleTap(let x, let y):
+            _ = try await call("double_tap", ["x": .number(x), "y": .number(y)])
+        case .longPress(let x, let y, let duration):
+            _ = try await call("long_press", ["x": .number(x), "y": .number(y), "duration": .number(duration)])
+        case .drag(let fx, let fy, let tx, let ty, let duration):
+            _ = try await call("drag", [
+                "from_x": .number(fx), "from_y": .number(fy),
+                "to_x": .number(tx), "to_y": .number(ty),
+                "duration": .number(duration),
+            ])
         case .type(let text):
             // The optional append warning needs a full accessibility query that can hang the composer.
             let reply = try await call("type", ["text": .string(text), "check_existing": false, "settle": false])
@@ -237,7 +249,8 @@ extension RunnerClient: PhoneControl {
     }
 
     private func screenshot() async throws -> (jpeg: Data, width: Double?, height: Double?) {
-        let shot = try await callReadOnly("screenshot", ["format": "jpeg", "scale": 1, "quality": 0.28])
+        let quality = lastAppBundleID.lowercased().contains("garageband") ? 0.52 : 0.28
+        let shot = try await callReadOnly("screenshot", ["format": "jpeg", "scale": 1, "quality": .number(quality)])
         guard let encoded = shot["data"]?.stringValue, let jpeg = Data(base64Encoded: encoded) else {
             throw RunnerError.invalidResponse("screenshot returned no base64 image data")
         }

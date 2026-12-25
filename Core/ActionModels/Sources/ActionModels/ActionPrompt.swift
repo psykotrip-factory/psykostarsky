@@ -3,6 +3,16 @@ import StardiveProtocol
 
 /// What every action model is told: the system prompt and the text describing one request.
 public enum ActionPrompt {
+    /// Teaches the action lines of `Action` and when to use them, plus any active app skill
+    /// (such as `GarageBandMixSkill` when mixing or operating GarageBand).
+    public static func system(for request: ModelRequest, coordinates: ModelCoordinates = .points) -> String {
+        var prompt = system(coordinates: coordinates)
+        if GarageBandMixSkill.isActive(for: request) {
+            prompt += "\n" + GarageBandMixSkill.instructions(coordinates: coordinates)
+        }
+        return prompt
+    }
+
     /// Teaches the action lines of `Action` and when to use them, with positions in
     /// `coordinates`. Kept short: every prompt token adds latency to every step.
     public static func system(coordinates: ModelCoordinates = .points) -> String {
@@ -23,6 +33,9 @@ public enum ActionPrompt {
         You have no tools. Reply in plain text with actions only, one per line, nothing else:
         tap <n>                 tap element n of the list
         tap_xy <x> <y>          \(tapPoint)
+        double_tap <x> <y>      double-tap a point (ex: reset a slider/fader/knob)
+        long_press <x> <y> [s]  press and hold a point (ex: context menu)
+        drag <x1> <y1> <x2> <y2> [s]  drag a slider, fader, knob, EQ band or region
         type "<text>"           type into the focused field
         enter                   press the keyboard's Return, Search or Send key
         swipe <up|down|left|right>
@@ -89,9 +102,14 @@ public enum ActionPrompt {
         if !observation.appBundleID.isEmpty { text += ", app \(observation.appBundleID)" }
         if observation.keyboardVisible { text += ", keyboard up" }
         text += observation.elements.isEmpty ? "\nElements: none" : "\nElements:"
+        let showSliderSize = GarageBandMixSkill.isActive(for: request)
         for element in observation.elements {
             let center = coordinates.fromScreen(x: element.centerX, y: element.centerY, width: observation.width, height: observation.height)
             text += "\n\(element.index) \(element.kind)\(quotedName(of: element)) at \(integer(center.x)),\(integer(center.y))"
+            if showSliderSize, ["Slider", "Stepper", "ValueIndicator", "LevelIndicator"].contains(element.kind) {
+                let size = coordinates.fromScreen(x: element.width, y: element.height, width: observation.width, height: observation.height)
+                text += " [\(integer(size.x))x\(integer(size.y))]"
+            }
             if element.kind == "Button", !element.label.isEmpty {
                 text += buttonHint(element, on: observation)
             }

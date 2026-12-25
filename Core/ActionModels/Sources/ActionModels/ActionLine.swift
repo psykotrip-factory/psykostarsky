@@ -28,6 +28,9 @@ public enum ActionLine {
         switch keyword.lowercased() {
         case "tap": return tap(argument)
         case "tap_xy", "tap-xy", "tapxy": return point(argument).map { .tapPoint(x: $0.x, y: $0.y) }
+        case "double_tap", "double-tap", "doubletap": return point(argument).map { .doubleTap(x: $0.x, y: $0.y) }
+        case "long_press", "long-press", "longpress": return longPress(argument)
+        case "drag": return drag(argument)
         case "type": return quoted(argument).map { .type(text: $0) }
         case "enter": return isNote(argument) ? .enter : nil
         case "home": return isNote(argument) ? .home : nil
@@ -46,6 +49,13 @@ public enum ActionLine {
         switch action {
         case .tap(let element): "tap \(element)"
         case .tapPoint(let x, let y): "tap_xy \(number(x)) \(number(y))"
+        case .doubleTap(let x, let y): "double_tap \(number(x)) \(number(y))"
+        case .longPress(let x, let y, let duration):
+            duration == 0.7 ? "long_press \(number(x)) \(number(y))" : "long_press \(number(x)) \(number(y)) \(number(duration))"
+        case .drag(let fx, let fy, let tx, let ty, let duration):
+            duration == 0.45
+                ? "drag \(number(fx)) \(number(fy)) \(number(tx)) \(number(ty))"
+                : "drag \(number(fx)) \(number(fy)) \(number(tx)) \(number(ty)) \(number(duration))"
         case .type(let text): "type \(quote(text))"
         case .enter: "enter"
         case .swipe(let direction): "swipe \(direction.rawValue)"
@@ -63,8 +73,29 @@ public enum ActionLine {
     private static let elementPattern = #/^[#\[<]?\s*(\d+)\s*[\]>]?(.*)$/#
     private static let pointPattern = #/^\[?\s*(?:x\s*[:=]\s*)?(-?\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(?:y\s*[:=]\s*)?(-?\d+(?:\.\d+)?)\s*[\])]?(.*)$/#
         .ignoresCase()
+    private static let longPressPattern = #/^\[?\s*(?:x\s*[:=]\s*)?(-?\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(?:y\s*[:=]\s*)?(-?\d+(?:\.\d+)?)(?:\s*(?:,\s*|\s+)(?:duration\s*[:=]\s*|d\s*[:=]\s*)?(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)?)?\s*[\])]?(.*)$/#
+        .ignoresCase()
+    private static let dragPattern = #/^\[?\s*(?:from_?x\s*[:=]\s*|x1\s*[:=]\s*)?(-?\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(?:from_?y\s*[:=]\s*|y1\s*[:=]\s*)?(-?\d+(?:\.\d+)?)\s*(?:,\s*|\s+|->|→)\s*(?:to_?x\s*[:=]\s*|x2\s*[:=]\s*)?(-?\d+(?:\.\d+)?)\s*(?:,\s*|\s+)(?:to_?y\s*[:=]\s*|y2\s*[:=]\s*)?(-?\d+(?:\.\d+)?)(?:\s*(?:,\s*|\s+)(?:duration\s*[:=]\s*|d\s*[:=]\s*)?(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)?)?\s*[\])]?(.*)$/#
+        .ignoresCase()
     private static let secondsPattern = #/^(\d+(?:\.\d+)?)\s*(?:seconds|second|secs|sec|s)?(.*)$/#
         .ignoresCase()
+
+    private static func longPress(_ argument: Substring) -> Action? {
+        guard let match = argument.wholeMatch(of: longPressPattern), isNote(match.4),
+              let x = Double(match.1), let y = Double(match.2) else { return nil }
+        let raw = match.3.flatMap { Double($0) } ?? 0.7
+        let duration = max(0.2, min(raw, 5.0))
+        return .longPress(x: x, y: y, duration: duration)
+    }
+
+    private static func drag(_ argument: Substring) -> Action? {
+        guard let match = argument.wholeMatch(of: dragPattern), isNote(match.6),
+              let fx = Double(match.1), let fy = Double(match.2),
+              let tx = Double(match.3), let ty = Double(match.4) else { return nil }
+        let raw = match.5.flatMap { Double($0) } ?? 0.45
+        let duration = max(0.1, min(raw, 3.0))
+        return .drag(fromX: fx, fromY: fy, toX: tx, toY: ty, duration: duration)
+    }
 
     private static func tap(_ argument: Substring) -> Action? {
         if let point = point(argument) { return .tapPoint(x: point.x, y: point.y) }

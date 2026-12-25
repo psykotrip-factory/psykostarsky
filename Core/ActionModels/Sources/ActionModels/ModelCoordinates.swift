@@ -16,21 +16,49 @@ public enum ModelCoordinates: Sendable, Equatable {
         }
     }
 
-    /// `action` with a point tap written in this space converted to screen points.
+    /// `action` with point coordinates written in this space converted to screen points.
     func toScreen(_ action: Action, width: Double, height: Double) -> Action {
-        guard case .tapPoint(let x, let y) = action, self == .normalized1000 else { return action }
+        guard self == .normalized1000 else { return action }
         // Keep out-of-range coordinates off screen so the loop rejects them instead of tapping an edge.
         func points(_ value: Double, extent: Double) -> Double {
             let scaled = value * extent / 1000
             return (0...1000).contains(value) ? scaled.rounded() : scaled
         }
-        return .tapPoint(x: points(x, extent: width), y: points(y, extent: height))
+        switch action {
+        case .tapPoint(let x, let y):
+            return .tapPoint(x: points(x, extent: width), y: points(y, extent: height))
+        case .doubleTap(let x, let y):
+            return .doubleTap(x: points(x, extent: width), y: points(y, extent: height))
+        case .longPress(let x, let y, let duration):
+            return .longPress(x: points(x, extent: width), y: points(y, extent: height), duration: duration)
+        case .drag(let fx, let fy, let tx, let ty, let duration):
+            return .drag(fromX: points(fx, extent: width), fromY: points(fy, extent: height),
+                         toX: points(tx, extent: width), toY: points(ty, extent: height), duration: duration)
+        default:
+            return action
+        }
     }
 
-    /// `action` with a point tap in screen points converted to this space.
+    /// `action` with point coordinates in screen points converted to this space.
     func fromScreen(_ action: Action, width: Double, height: Double) -> Action {
-        guard case .tapPoint(let x, let y) = action, self == .normalized1000 else { return action }
-        let point = fromScreen(x: x, y: y, width: width, height: height)
-        return .tapPoint(x: point.x.rounded(), y: point.y.rounded())
+        guard self == .normalized1000 else { return action }
+        switch action {
+        case .tapPoint(let x, let y):
+            let p = fromScreen(x: x, y: y, width: width, height: height)
+            return .tapPoint(x: p.x.rounded(), y: p.y.rounded())
+        case .doubleTap(let x, let y):
+            let p = fromScreen(x: x, y: y, width: width, height: height)
+            return .doubleTap(x: p.x.rounded(), y: p.y.rounded())
+        case .longPress(let x, let y, let duration):
+            let p = fromScreen(x: x, y: y, width: width, height: height)
+            return .longPress(x: p.x.rounded(), y: p.y.rounded(), duration: duration)
+        case .drag(let fx, let fy, let tx, let ty, let duration):
+            let p1 = fromScreen(x: fx, y: fy, width: width, height: height)
+            let p2 = fromScreen(x: tx, y: ty, width: width, height: height)
+            return .drag(fromX: p1.x.rounded(), fromY: p1.y.rounded(),
+                         toX: p2.x.rounded(), toY: p2.y.rounded(), duration: duration)
+        default:
+            return action
+        }
     }
 }

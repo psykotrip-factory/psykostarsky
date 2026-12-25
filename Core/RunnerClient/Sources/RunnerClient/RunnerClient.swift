@@ -16,6 +16,8 @@ public actor RunnerClient {
     private var nextRequestID = 1
     /// Latest screen size, used when a tree lacks its Application root.
     private var reportedScreen: Frame?
+    /// Last foreground app bundle ID observed, used to boost screenshot clarity inside precision apps (e.g. GarageBand).
+    var lastAppBundleID = ""
     /// Set once the runner has said it has no `tap_points`: an iCTRL build without Stardive's
     /// addition (vendor/VENDORED.md). Taps then go through its own, slower `tap`.
     var lacksTapPoints = false

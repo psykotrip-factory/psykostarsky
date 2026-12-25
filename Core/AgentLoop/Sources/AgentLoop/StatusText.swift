@@ -36,6 +36,9 @@ extension Action {
     var statusLabel: String {
         switch self {
         case .tap, .tapPoint: "Tapping"
+        case .doubleTap: "Double-tapping"
+        case .longPress: "Pressing"
+        case .drag: "Dragging"
         case .type: "Typing"
         case .enter: "Entering"
         case .swipe: "Scrolling"
