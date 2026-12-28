@@ -52,7 +52,7 @@ final class SessionController: ObservableObject {
         didSet { UserDefaults.standard.set(predictiveMode, forKey: "predictiveMode") }
     }
     @Published var fastSettling = UserDefaults.standard.object(forKey: "fastSettling") == nil
-        ? true
+        ? false
         : UserDefaults.standard.bool(forKey: "fastSettling") {
         didSet { UserDefaults.standard.set(fastSettling, forKey: "fastSettling") }
     }
@@ -81,7 +81,9 @@ final class SessionController: ObservableObject {
     @Published var audioOutputMode = AudioOutputMode.currentSaved {
         didSet {
             UserDefaults.standard.set(audioOutputMode.rawValue, forKey: "audioOutputMode")
-            try? audioOutputMode.applyToSession()
+            if isRunning || micActive {
+                try? audioOutputMode.applyToSession()
+            }
             AudioRouteMonitor.shared.refresh()
         }
     }
@@ -112,6 +114,9 @@ final class SessionController: ObservableObject {
     private var phone: RunnerClient?
     private var work: [Task<Void, Never>] = []
     private var meter: Timer?
+    private var idleTimer: Timer?
+    private var lastActivityAt: Date = .now
+    static let inactivityTimeout: TimeInterval = 300
     private var startup: Task<Void, Error>?
     private var startedAt: Date?
     private var modelName = ""
@@ -141,6 +146,26 @@ final class SessionController: ObservableObject {
             actionChoice = .automatic
             voiceChoice = .apple
             speechLanguage = "fr-FR"
+        }
+        // One-time fix: clear stale pinned provider tags (e.g. renamed `particle/fast`) that caused HTTP 404 routing errors.
+        if !defaults.bool(forKey: "migratedProvidersV3") {
+            defaults.set(true, forKey: "migratedProvidersV3")
+            actionCatalog.clearAllProviders()
+            actionCatalog.routing = .recommended
+        }
+        // One-time stability fix: force-clear persisted `fastSettling = true` and slow DeepSeek `effort: low`
+        // that caused premature reads mid-animation and slower/flakier replies on iPhone & iPad.
+        if !defaults.bool(forKey: "migratedStabilityV4") {
+            defaults.set(true, forKey: "migratedStabilityV4")
+            fastSettling = false
+            defaults.set(false, forKey: "fastSettling")
+            actionCatalog.clearSavedEffort(for: "deepseek/deepseek-v4.1-flash-1214")
+        }
+        // One-time fix: clear `automatic: low` reasoning effort so automatic routing uses fast `effort: none`.
+        if !defaults.bool(forKey: "migratedAutomaticEffortV5") {
+            defaults.set(true, forKey: "migratedAutomaticEffortV5")
+            actionCatalog.clearSavedEffort(for: "automatic")
+            actionCatalog.clearSavedEffort(for: "deepseek/deepseek-v4.1-flash-1214")
         }
         NotificationCenter.default.addObserver(forName: .stardiveStopRequested, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.stop() }
@@ -179,28 +204,32 @@ final class SessionController: ObservableObject {
         label = "Starting"
         heard = ""
         let startup = Task {
+            let startClock = Date()
             let model = try makeModel()
             if listening { try prepareSpeech() }
             if requireMic {
                 guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
                 try Task.checkCancellation()
             }
-            await island.start(.init(phase: .thinking, label: "Starting", heard: ""))
-            try Task.checkCancellation()
+            async let islandReady: Void = island.start(.init(phase: .thinking, label: "Starting", heard: ""))
             let phone = try await connectRunner()
+            await islandReady
             try Task.checkCancellation()
+            log.add("startup: runner \(Int(Date().timeIntervalSince(startClock) * 1000)) ms")
             self.phone = phone
             var config = AgentLoopConfig()
             if skipActionCountdowns { config.confirmationSeconds = 0 }
             let allowsEarlyStart = listening && actionChoice != .freeOnly && actionChoice != .local && actionChoice != .onDevice
             config.startsWhileSpeaking = predictiveMode && allowsEarlyStart
-            if fastSettling { config.settling = FastSettling(delay: 0.18) }
+            if fastSettling { config.settling = FastSettling(delay: 0.45) }
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
             modelName = model.name
             if listening {
+                let micClock = Date()
                 try await startListening(loop: loop)
                 micActive = true
+                log.add("startup: mic+speech \(Int(Date().timeIntervalSince(micClock) * 1000)) ms (onDevice=\(appleSpeech?.onDevice ?? false))")
             } else if requireMic {
                 try mic.start()
                 micActive = true
@@ -226,12 +255,14 @@ final class SessionController: ObservableObject {
         }
 
         isRunning = true
+        touchActivity()
+        startInactivityWatchdog()
         if !listening && !requireMic {
             show(.listening, "Chat prêt", heard: "")
         }
         if micActive {
             monitorInput(listening: listening)
-            meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            meter = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, self.isRunning else { return }
                     let stats = self.mic.stats
@@ -265,6 +296,8 @@ final class SessionController: ObservableObject {
 
     private func teardown() async {
         VoiceSpeaker.shared.stop()
+        idleTimer?.invalidate()
+        idleTimer = nil
         meter?.invalidate()
         meter = nil
         inputMonitor?.stop()
@@ -364,15 +397,27 @@ final class SessionController: ObservableObject {
            let credentials = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) {
             let client = RunnerClient(credentials: credentials)
             do {
-                _ = try await client.call("device_info")
+                _ = try await client.call("device_info", timeout: 6)
                 return client
             } catch RunnerError.unauthorized {
                 // The runner no longer knows this key; pair again below.
                 SecretStore.remove(.runner)
+            } catch RunnerError.timeout {
+                _ = try? await client.call("reset", timeout: 5)
+                do {
+                    _ = try await client.call("device_info", timeout: 6)
+                    return client
+                } catch {
+                    throw RunnerError.invalidResponse("iCTRL ne répond pas (timeout). Relance iCTRLUITests-Runner sur cet appareil.")
+                }
             } catch let RunnerError.rpc(_, message) where message.contains("UI automation is unresponsive") {
-                _ = try? await client.call("reset", timeout: 8)
-                _ = try await client.call("device_info")
-                return client
+                _ = try? await client.call("reset", timeout: 5)
+                do {
+                    _ = try await client.call("device_info", timeout: 6)
+                    return client
+                } catch {
+                    throw RunnerError.invalidResponse("iCTRL est bloqué (UI unresponsive). Relance iCTRLUITests-Runner sur cet appareil.")
+                }
             } catch let RunnerError.rpc(_, message) where message.contains("Not authorized for performing UI testing actions") {
                 throw RunnerError.invalidResponse("iCTRL a perdu l'autorisation XCUITest sur cet appareil : relance iCTRLUITests-Runner.")
             }
@@ -430,11 +475,11 @@ final class SessionController: ObservableObject {
                     self?.problem = message
                 }
             }
+            try appleSpeech.start()
             try mic.start(.native { buffer in
                 guard !VoiceSpeaker.shared.isEchoGated else { return }
                 appleSpeech.append(buffer)
             })
-            try appleSpeech.start()
             return
         }
         try await recognizer.start(sampleRate: MicCapture.outputSampleRate)
@@ -475,15 +520,39 @@ final class SessionController: ObservableObject {
 
     // MARK: - Events
 
+    private func touchActivity() {
+        lastActivityAt = .now
+    }
+
+    private func startInactivityWatchdog() {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isRunning, !self.isStarting, !self.isStopping else { return }
+                guard self.phase != .acting, !VoiceSpeaker.shared.isSpeaking else {
+                    self.touchActivity()
+                    return
+                }
+                if Date().timeIntervalSince(self.lastActivityAt) >= Self.inactivityTimeout {
+                    self.log.add("auto-stop: 5 min d'inactivité")
+                    await self.stop()
+                    self.problem = "Coupé automatiquement après 5 min d'inactivité."
+                }
+            }
+        }
+    }
+
     private func receive(_ event: SpeechEvent, from loop: AgentLoop) async {
         guard self.loop === loop else { return }
         switch event {
         case .partial(let text):
             guard !VoiceSpeaker.shared.isEchoGated else { return }
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { touchActivity() }
             if phase == .listening { show(.listening, "Listening", heard: text) }
             await loop.handle(partial: text)
         case .utterance(let text):
             guard !VoiceSpeaker.shared.isEchoGated else { return }
+            touchActivity()
             if let cmd = ObsidianCommand.parse(text) {
                 appendUserMessage(text)
                 log.add("obsidian: \(text)")
@@ -508,6 +577,7 @@ final class SessionController: ObservableObject {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isStopping else { return }
         problem = ""
+        touchActivity()
         if let cmd = ObsidianCommand.parse(text) {
             appendUserMessage(text)
             log.add("obsidian: \(text)")
@@ -593,13 +663,18 @@ final class SessionController: ObservableObject {
         let phase = Phase(rawValue: status.phase.rawValue) ?? .listening
         let detail = status.detail.isEmpty ? (utterances.last ?? "") : status.detail
         if status.label == "Answering", !status.detail.isEmpty {
+            touchActivity()
             appendAgentReply(status.detail)
             if speakResponses { VoiceSpeaker.shared.speak(status.detail, backend: ttsBackend, voice: ttsVoice, languageCode: speechLanguage) }
         } else if status.phase == .done, !status.detail.isEmpty {
+            touchActivity()
             appendAgentReply(status.detail)
             if speakResponses { VoiceSpeaker.shared.speak(status.detail, backend: ttsBackend, voice: ttsVoice, languageCode: speechLanguage) }
         } else if status.phase == .confirming, (status.countdown ?? 0) >= 3, !status.detail.isEmpty {
+            touchActivity()
             if speakResponses { VoiceSpeaker.shared.speak("Attention : \(status.detail)", backend: ttsBackend, voice: ttsVoice, languageCode: speechLanguage) }
+        } else if status.phase == .acting {
+            touchActivity()
         } else if status.phase == .error, !status.detail.isEmpty {
             appendAgentReply("⚠️ \(status.detail)")
             if speakResponses { VoiceSpeaker.shared.speak(status.detail, backend: ttsBackend, voice: ttsVoice, languageCode: speechLanguage) }

@@ -1357,6 +1357,9 @@ class ActionHandler {
     }
 
     private func deviceInfo() -> ([String: JSONValue]?, JSONRPCError?) {
+        if iCTRLUITests.isNotAuthorized {
+            return (nil, .serverError("Not authorized for performing UI testing actions. Relaunch iCTRLUITests-Runner."))
+        }
         let device = UIDevice.current
         // Must be app.frame: it is the only source that reports TRUE device
         // geometry from inside the runner (see compatibilityModeScreenBounds).
@@ -1430,6 +1433,9 @@ class ActionHandler {
     }
 
     private func screenshot(_ cmd: ActionCommand) -> ([String: JSONValue]?, JSONRPCError?) {
+        if iCTRLUITests.isNotAuthorized {
+            return (nil, .serverError("Not authorized for performing UI testing actions. Relaunch iCTRLUITests-Runner."))
+        }
         // XCUIScreen.screenshot() grabs the current frame directly and does NOT
         // wait for quiescence. Use the CACHED point size (not app.frame) so the
         // screenshot path stays fast on animation-heavy apps.
@@ -1475,6 +1481,25 @@ class ActionHandler {
             fullImage = XCUIScreen.main.screenshot().image
             scopedTo = nil
         }
+        if iCTRLUITests.isNotAuthorized || fullImage.size.width <= 16 || fullImage.size.height <= 16 {
+            return (nil, .serverError(
+                iCTRLUITests.isNotAuthorized
+                    ? "Not authorized for performing UI testing actions. Relaunch iCTRLUITests-Runner."
+                    : "Screenshot returned invalid size (\(Int(fullImage.size.width))x\(Int(fullImage.size.height))). Relaunch iCTRLUITests-Runner."
+            ))
+        }
+        var isBlackFrame = Self.isAllBlack(fullImage)
+        if isBlackFrame {
+            Thread.sleep(forTimeInterval: 0.25)
+            let retryImage = XCUIScreen.main.screenshot().image
+            if !Self.isAllBlack(retryImage) {
+                fullImage = retryImage
+                isBlackFrame = false
+                iCTRLUITests.logBuffer.append("🔄 black screenshot recovered on retry")
+            } else {
+                iCTRLUITests.logBuffer.append("⚠️ screenshot still all-black after retry")
+            }
+        }
         if scopedTo == nil { readFrame = ScreenSettle.frame(from: fullImage) }
         // Sync orientation with the actual captured image so iPad rotation never skews screenshots or rejects taps.
         let prevFrame = frame
@@ -1503,6 +1528,7 @@ class ActionHandler {
             "encoding": .string("base64"),
             "data": .string(base64),
             "bytes": .double(Double(imageData.count)),
+            "black_frame": .bool(isBlackFrame),
             // Pixel dimensions of THIS (possibly downscaled) image:
             "pixel_width": .double(targetPixelW),
             "pixel_height": .double(targetPixelH),
@@ -1566,6 +1592,34 @@ class ActionHandler {
         return resized.jpegData(compressionQuality: CGFloat(quality))
             ?? image.jpegData(compressionQuality: CGFloat(quality))
             ?? Data()
+    }
+
+    /// Detects a literal 100%-black frame (every sampled pixel <= 6/255 across a 16×16 downsample)
+    /// without rejecting genuine dark-mode UIs that contain text, icons or controls.
+    private static func isAllBlack(_ image: UIImage) -> Bool {
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let cgImage = image.cgImage else { return false }
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+        var maxChannel: UInt8 = 0
+        var i = 0
+        while i < pixels.count {
+            if pixels[i] > maxChannel { maxChannel = pixels[i] }
+            if pixels[i + 1] > maxChannel { maxChannel = pixels[i + 1] }
+            if pixels[i + 2] > maxChannel { maxChannel = pixels[i + 2] }
+            if maxChannel > 6 { return false }
+            i += 4
+        }
+        return true
     }
 
     /// Downscale to an exact pixel size. Shared by the PNG and JPEG encoders.
@@ -3819,6 +3873,9 @@ class ActionHandler {
     }
 
     private func pageSource(_ cmd: ActionCommand) -> ([String: JSONValue]?, JSONRPCError?) {
+        if iCTRLUITests.isNotAuthorized {
+            return (nil, .serverError("Not authorized for performing UI testing actions. Relaunch iCTRLUITests-Runner."))
+        }
         // enhanced: the whole tree, then OCR for what it lacks (see ocrOnly).
         var cmd = cmd
         if cmd.enhanced == true, cmd.maxChildren == nil { cmd.maxChildren = 5000 }
@@ -6308,7 +6365,7 @@ class ActionHandler {
         // allowed to repeat (their frames overlap by nature) but leaf identity is
         // keyed on type+frame+label.
         let f = s.frame
-        let key = "\(s.elementType.rawValue)|\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))|\(s.label)"
+        let key = "\(s.elementType.rawValue)|\(Self.clampedInt(f.minX)),\(Self.clampedInt(f.minY)),\(Self.clampedInt(f.width)),\(Self.clampedInt(f.height))|\(s.label)"
         let isDup = seenFrames.contains(key)
 
         // Mirror the bounded path's viewport culling so visible_only behaves the
@@ -6365,6 +6422,11 @@ class ActionHandler {
         return true
     }
 
+    private static func clampedInt(_ value: CGFloat) -> Int {
+        guard value.isFinite, value > CGFloat(Int.min), value < CGFloat(Int.max) else { return 0 }
+        return Int(value)
+    }
+
     /// One-line description of a snapshot node: Type, label/value/id, frame.
     private func describeSnapshot(_ s: XCUIElementSnapshot) -> String {
         var parts = [Self.elementTypeName(s.elementType)]
@@ -6372,7 +6434,7 @@ class ActionHandler {
         if let v = s.value as? String, !v.isEmpty { parts.append("value: '\(v)'") }
         if !s.identifier.isEmpty { parts.append("id: '\(s.identifier)'") }
         let f = s.frame
-        parts.append("{{\(Int(f.minX)), \(Int(f.minY))}, {\(Int(f.width)), \(Int(f.height))}}")
+        parts.append("{{\(Self.clampedInt(f.minX)), \(Self.clampedInt(f.minY))}, {\(Self.clampedInt(f.width)), \(Self.clampedInt(f.height))}}")
         return parts.joined(separator: ", ")
     }
 

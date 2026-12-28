@@ -433,57 +433,58 @@ private struct PsykoBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-            ZStack {
-                PsykoTheme.bg
+        ZStack {
+            PsykoTheme.bg
 
-                // Breathing aurora blobs
-                Circle()
-                    .fill(PsykoTheme.violet.opacity(active ? 0.34 : 0.22))
-                    .frame(width: 340, height: 340)
-                    .blur(radius: 90)
-                    .offset(x: CGFloat(cos(t * 0.35)) * 120 - 80, y: CGFloat(sin(t * 0.28)) * 70 - 210)
+            // Low-cost drifting neon aura (RadialGradient instead of 3x live 90px Gaussian blur)
+            TimelineView(.animation(minimumInterval: 1.0 / 6.0, paused: reduceMotion || !active)) { timeline in
+                let t = (reduceMotion || !active) ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                ZStack {
+                    Circle()
+                        .fill(RadialGradient(colors: [PsykoTheme.violet.opacity(active ? 0.34 : 0.22), .clear], center: .center, startRadius: 12, endRadius: 230))
+                        .frame(width: 460, height: 460)
+                        .offset(x: CGFloat(cos(t * 0.35)) * 100 - 80, y: CGFloat(sin(t * 0.28)) * 60 - 210)
 
-                Circle()
-                    .fill(accent.opacity(active ? 0.30 : 0.18))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 85)
-                    .offset(x: CGFloat(sin(t * 0.42)) * 110 + 110, y: CGFloat(cos(t * 0.30)) * 90 - 80)
+                    Circle()
+                        .fill(RadialGradient(colors: [accent.opacity(active ? 0.30 : 0.18), .clear], center: .center, startRadius: 12, endRadius: 210))
+                        .frame(width: 420, height: 420)
+                        .offset(x: CGFloat(sin(t * 0.42)) * 90 + 110, y: CGFloat(cos(t * 0.30)) * 75 - 80)
 
-                Circle()
-                    .fill(PsykoTheme.magenta.opacity(active ? 0.22 : 0.14))
-                    .frame(width: 280, height: 280)
-                    .blur(radius: 95)
-                    .offset(x: CGFloat(cos(t * 0.25)) * 90, y: CGFloat(sin(t * 0.32)) * 60 + 260)
-
-                // Subtle futuristic synth grid
-                Canvas { context, size in
-                    let step: CGFloat = 44
-                    var path = Path()
-                    var x: CGFloat = 0
-                    while x <= size.width {
-                        path.move(to: CGPoint(x: x, y: 0))
-                        path.addLine(to: CGPoint(x: x, y: size.height))
-                        x += step
-                    }
-                    var y: CGFloat = 0
-                    while y <= size.height {
-                        path.move(to: CGPoint(x: 0, y: y))
-                        path.addLine(to: CGPoint(x: size.width, y: y))
-                        y += step
-                    }
-                    context.stroke(path, with: .color(PsykoTheme.cyan.opacity(0.05)), lineWidth: 0.7)
+                    Circle()
+                        .fill(RadialGradient(colors: [PsykoTheme.magenta.opacity(active ? 0.22 : 0.14), .clear], center: .center, startRadius: 12, endRadius: 200))
+                        .frame(width: 400, height: 400)
+                        .offset(x: CGFloat(cos(t * 0.25)) * 75, y: CGFloat(sin(t * 0.32)) * 50 + 260)
                 }
-
-                // Vignette for crisp text contrast
-                RadialGradient(
-                    colors: [.clear, Color.black.opacity(0.55)],
-                    center: .center,
-                    startRadius: 120,
-                    endRadius: 680
-                )
             }
+
+            // Static synth grid rendered outside the animation timeline
+            Canvas { context, size in
+                let step: CGFloat = 44
+                var path = Path()
+                var x: CGFloat = 0
+                while x <= size.width {
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: size.height))
+                    x += step
+                }
+                var y: CGFloat = 0
+                while y <= size.height {
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: size.width, y: y))
+                    y += step
+                }
+                context.stroke(path, with: .color(PsykoTheme.cyan.opacity(0.05)), lineWidth: 0.7)
+            }
+            .allowsHitTesting(false)
+
+            // Vignette for crisp text contrast
+            RadialGradient(
+                colors: [.clear, Color.black.opacity(0.55)],
+                center: .center,
+                startRadius: 120,
+                endRadius: 680
+            )
+            .allowsHitTesting(false)
         }
     }
 }
@@ -544,8 +545,9 @@ private struct PsykoSpectrumBar: View {
     private let barCount = 20
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+        let moving = isSpeaking || isThinking || level > 0.02
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: reduceMotion || !moving)) { timeline in
+            let t = (reduceMotion || !moving) ? 0 : timeline.date.timeIntervalSinceReferenceDate
             HStack(spacing: 4) {
                 ForEach(0..<barCount, id: \.self) { i in
                     let norm = abs(Double(i) - Double(barCount - 1) / 2.0) / (Double(barCount) / 2.0)
@@ -558,7 +560,7 @@ private struct PsykoSpectrumBar: View {
                         } else if isThinking {
                             return (0.18 + 0.42 * abs(sin(t * 6.0 + Double(i) * 0.45))) * centerBoost
                         } else {
-                            return 0.14 + 0.08 * sin(t * 2.2 + Double(i) * 0.5)
+                            return 0.16 + 0.06 * sin(Double(i) * 0.7)
                         }
                     }()
                     let ratio = CGFloat(max(0.14, min(1.0, wave)))
@@ -571,7 +573,6 @@ private struct PsykoSpectrumBar: View {
                         .fill(hue)
                         .frame(maxWidth: .infinity)
                         .scaleEffect(x: 1, y: ratio, anchor: .center)
-                        .shadow(color: hue.opacity(level > 0.02 || isSpeaking ? 0.65 : 0.25), radius: 3)
                 }
             }
         }

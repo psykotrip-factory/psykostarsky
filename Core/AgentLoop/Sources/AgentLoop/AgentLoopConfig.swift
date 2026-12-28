@@ -37,8 +37,8 @@ public struct AgentLoopConfig: Sendable {
     public var tapGatherPause: TimeInterval
 
     public init(
-        maxActions: Int = 10,
-        maxModelCalls: Int = 8,
+        maxActions: Int = 25,
+        maxModelCalls: Int = 12,
         confirmationSeconds: Int = 3,
         outcomePause: TimeInterval = 1.2,
         correctionWindow: TimeInterval = 5,

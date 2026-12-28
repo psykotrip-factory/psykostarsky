@@ -109,8 +109,8 @@ final class AudioInputMonitor {
                 if recoveryAttempts < Self.maxRecoveryAttempts {
                     recoveryAttempts += 1
                     restart = nil
-                    lastBuffer = .now
-                    paused = false
+                    // Keep paused = true and retry with short backoff instead of leaving the mic dead.
+                    recover(delayMs: min(2000, 450 * recoveryAttempts))
                 } else {
                     failed("Impossible de relancer le micro : \(error.localizedDescription)")
                 }

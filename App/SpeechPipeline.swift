@@ -1,10 +1,11 @@
 import AVFoundation
 import Speech
 
-/// Turns microphone buffers into utterances using Apple Speech.
+/// Turns microphone buffers into utterances using Apple's reliable `SFSpeechRecognizer`.
 ///
-/// Recognition is restarted after each utterance:
-/// an utterance ends when the transcript has not changed for `endpointSilence` seconds.
+/// Uses a clean `0.7 s` silence endpoint so French sentences aren't clipped mid-phrase,
+/// prefers on-device recognition when available, and automatically falls back once to
+/// server recognition if on-device recognition fails with an empty transcript.
 final class SpeechPipeline {
     enum Failure: Error, CustomStringConvertible {
         case microphoneDenied, speechDenied, recognizerUnavailable
@@ -25,9 +26,10 @@ final class SpeechPipeline {
     /// Called on the main queue if recognition hits a real non-silence error.
     var onError: ((String) -> Void)?
 
-    /// Seconds without a transcript change that end an utterance.
-    var endpointSilence: TimeInterval = 0.45
+    /// Seconds without a transcript change that end an utterance (0.7 s avoids cutting French phrases).
+    var endpointSilence: TimeInterval = 0.7
 
+    private let resolvedLocale: Locale
     private let recognizer: SFSpeechRecognizer?
 
     init(languageCode: String = "auto") {
@@ -38,8 +40,10 @@ final class SpeechPipeline {
             let id = Locale.current.identifier
             resolved = id.hasPrefix("en") ? "en-US" : "fr-FR"
         }
-        self.recognizer = SFSpeechRecognizer(locale: Locale(identifier: resolved))
+        self.resolvedLocale = Locale(identifier: resolved)
+        self.recognizer = SFSpeechRecognizer(locale: self.resolvedLocale)
     }
+
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
 
@@ -51,6 +55,7 @@ final class SpeechPipeline {
     private var triedServerFallback = false
     private var preferServerRecognition = false
     private(set) var onDevice = false
+    private(set) var engineName = "apple-speech"
     private(set) var restarts = 0
     private(set) var lastError = ""
 
@@ -65,8 +70,8 @@ final class SpeechPipeline {
     func start() throws {
         guard !running else { return }
         guard let recognizer, recognizer.isAvailable else { throw Failure.recognizerUnavailable }
-
         running = true
+        engineName = "apple-speech"
         beginRecognition()
     }
 
@@ -82,10 +87,13 @@ final class SpeechPipeline {
     // MARK: - Audio thread
 
     func append(_ buffer: AVAudioPCMBuffer) {
-        lock.withLock { request?.append(buffer) }
+        lock.lock()
+        let activeRequest = request
+        lock.unlock()
+        activeRequest?.append(buffer)
     }
 
-    // MARK: - Recognition (main queue)
+    // MARK: - SFSpeechRecognizer
 
     private func beginRecognition() {
         guard running, let recognizer else { return }
@@ -136,18 +144,16 @@ final class SpeechPipeline {
         if let error {
             let nsErr = error as NSError
             lastError = nsErr.localizedDescription
-            // If offline on-device French pack isn't installed/available, retry via Apple server speech automatically.
             if onDevice, !triedServerFallback, current.isEmpty, nsErr.code != 1110 {
                 triedServerFallback = true
                 preferServerRecognition = true
                 finishUtterance(restartAfter: 0.15)
                 return
             }
-            // Code 1110 = "No speech detected" (normal during silence). Surface real errors.
             if nsErr.code != 1110 && nsErr.code != 216 && nsErr.code != 301 {
                 onError?("Dictée Apple : \(nsErr.localizedDescription)")
             }
-            finishUtterance(restartAfter: 0.3)
+            finishUtterance(restartAfter: nsErr.code == 1110 ? 0.12 : 0.25)
         }
     }
 

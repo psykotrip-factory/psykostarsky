@@ -574,12 +574,15 @@ public actor AgentLoop {
                     if turn.missedPoint?.repeats(action) == true {
                         throw TaskFailure.phone("The last taps didn't change the controls. Stopped before tapping there again.")
                     }
-                    // Strict anti-loop guard: catch repeated identical tap/open or A->B->A->B oscillation.
-                    if let hist = assignment?.history, hist.count >= 2 {
-                        let recent = hist.suffix(4).map(\.action)
-                        let sameLastTwo = recent.count >= 2 && recent.last == action && recent[recent.count - 2] == action
-                        let oscillates = recent.count == 4 && recent[0] == recent[2] && recent[1] == recent[3] && recent[2] == action
-                        if sameLastTwo || oscillates {
+                    // Anti-loop guard: only stop on genuinely stuck repetition (4 identical consecutive
+                    // taps/opens, or 3x A->B oscillation), never blocking normal double taps.
+                    if let hist = assignment?.history, hist.count >= 4 {
+                        let recent = hist.suffix(5).map(\.action)
+                        let sameLastFour = recent.count >= 4 && recent.suffix(4).allSatisfy { $0 == action }
+                        let oscillates = recent.count == 5
+                            && recent[0] == recent[2] && recent[2] == recent[4]
+                            && recent[1] == recent[3] && recent[4] == action
+                        if sameLastFour || oscillates {
                             switch action {
                             case .tap, .tapPoint, .open:
                                 throw TaskFailure.limit("Boucle détectée sur la même action (\(action)). Arrêt immédiat.")

@@ -1,7 +1,7 @@
 # PsykoStarsky
 
 <p>
-  <a href="https://github.com/psykotrip-factory/psykostarsky/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.0-00f0ff?style=flat-square" alt="Release v1.0.0"></a>
+  <a href="https://github.com/psykotrip-factory/psykostarsky/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.0--lite-00f0ff?style=flat-square" alt="Release v1.1.0-lite"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-8b5cf6?style=flat-square" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/platform-iPhone%20%26%20iPadOS-ff2ea6?style=flat-square" alt="iPhone & iPadOS">
   <a href="https://psykotrip-factory.github.io/psykostarsky/"><img src="https://img.shields.io/badge/site-GitHub%20Pages-1fe4a3?style=flat-square" alt="Live Site"></a>
@@ -20,12 +20,15 @@
 - **Psykotrip neon studio interface**: breathing aurora background, subtle synth grid, audio-reactive `PsykoOrb`, 20-bar spectrum visualizer, quick-action chips (`Mix -3 dB`, `Solo batterie`, `Obsidian`, `Notes`), neon `TALK`/`STOP` controls, and smooth chat bubbles.
 - **Native text Chat mode**: chronological user/agent message bubbles with auto-scroll, copyable text, and clear button — starts mic-free when typing from idle, or mixes seamlessly with voice inside an active `Talk` session.
 - **Precision Mix & Audio Control Skill (`GarageBandMixSkill`)**: adds native `drag`, `double_tap` (reset fader/pan/EQ to `0 dB`/center), and `long_press` (context menus) wired to `iCTRL`, conditional GarageBand prompt injection (zero latency cost on other apps), `[WxH]` slider geometry hints, closed-loop calibrated tweaks, safety confirmations before Record/Delete, tuned (`0.35`) JPEG capture inside GarageBand, and a `< 800 B` / `≤ 16×16` blind-capture guard.
-- **Predictive mode & low-latency voice**: `startsWhileSpeaking` predictive kickoff, `FastSettling` (`0.18 s`), tighter Apple Speech endpoint silence (`0.45 s`), automatic `fr-FR` server speech fallback, and surfaced non-silence recognition errors.
+- **Predictive mode & low-latency voice**: `startsWhileSpeaking` predictive kickoff, safer `FastSettling` (`0.45 s`, disabled by default to avoid reading mid-animation), `0.7 s` Apple Speech endpoint silence, buffer-copy capture safety, `SFSpeechRecognizer` started before mic tap, `.default` `AVAudioSession` startup (no `.voiceChat` DSP delay), mic recovery backoff, and an echo-gate failsafe timeout so the microphone never stays muted.
+- **Hardened `iCTRL` runner & queue safety**: detects & retries literal all-black frames (`16×16` downsample check + `black_frame` metadata), propagates `Not authorized` errors clearly, clamps infinite/NaN element frames, never piles `page_source` retries onto a wedged serial UI queue, waits once on queued screenshots, maps URL-scheme failures to real bundle IDs, rejects unrelated App Store matches, and extracts the exact leaf signing cert SHA-1 (`--generate-entitlement-der`) in `vendor/iCTRL/Makefile`.
+- **Resilient action loop & OpenRouter routing**: `allow_fallbacks: true` on pinned provider tags (prevents HTTP 404 hard fails when a tag is renamed/down), longer preset timeouts (`12–15 s`), relaxed anti-loop guard (4 identical actions / 3× oscillation), `maxActions = 25` / `maxModelCalls = 12`, automatic one-time migration clearing stale provider tags/efforts, `300 s` idle auto-stop watchdog, and hyphen/compact action-line aliases (`tap-xy`, `double-tap`, `long-press`).
+- **Lean, lower-GPU SwiftUI UI**: replaces 3 live 90 px Gaussian blurs with throttled `RadialGradient` auras (6 fps, paused when idle), moves the static synth grid outside `TimelineView`, and pauses the spectrum visualizer when silent.
 - **Obsidian Vault bridge (`ObsidianClient`)**: token-authenticated Keychain-backed HTTP client (`http://YOUR_MAC_IP:11440`) for instant zero-token voice/chat commands (`obsidian status`, `obsidian cherche …`, `obsidian lis …`, `obsidian note …`).
 - **Anti-echo & Audio Routing**: `isEchoGated` prevents self-interruption loops; native Bluetooth / AirPlay output route picker (`AudioRoutePicker`).
 - **Neural TTS**: OpenRouter TTS support with **Fish Audio S3 Pro (`:free`)**, ElevenLabs, Gemini TTS, and offline Apple `AVSpeechSynthesizer` fallback.
 - **4 Action Model Modes**:
-  1. **Automatic** — OpenRouter cloud (`deepseek/deepseek-v4.1-flash-1214` `effort: "none"` → `tencent/hy4.1-flash` `effort: "none"` fallback).
+  1. **Automatic** — OpenRouter cloud (fast primary + `gemini-3.5-flash-lite` fallback with `allow_fallbacks: true`; pick any vision model in-app from the live OpenRouter catalog, e.g. `z-ai/glm-5.3-flash`).
   2. **Free Router Only** — Strictly free OpenRouter models (`openrouter/free` → `google/gemma-4-26b-a4b-it:free`), **no paid fallback**, auto-switches TTS to free Fish Audio S3 Pro.
   3. **Local (Mac / LAN / Tailscale)** — Zero internet, zero cloud API key; connects to **LM Studio** or **Ollama** on your Mac via the included subnet-restricted bridge (`tools/stardive_local_bridge.py`).
   4. **On-Device (iPhone / iPad · Airplane Mode)** — Embedded **`llama.xcframework` (Metal GPU + `mtmd`)** with on-demand download of `SmolVLM-500M-Instruct-Q8_0` (`~546 MB`, stored in `Documents/OnDeviceModels`, not bundled in the IPA).
@@ -62,4 +65,4 @@ Original projects:
 - **iCTRL** — © OpenMinis contributors (`https://github.com/OpenMinis/iCTRL`, see `vendor/VENDORED.md`)
 - **llama.cpp** — downloaded separately via `tools/fetch_llama.sh` (`https://github.com/ggml-org/llama.cpp`)
 
-> All API keys are stored strictly in the iPadOS Keychain; no secrets, signing teams, or personal IPs are committed in this repository.
+> This public repository ships the **lightweight, generic edition** (no personal setup, private plugins, custom bot profiles, signing teams, API keys, or LAN/Tailscale addresses). All API keys stay strictly in the iOS/iPadOS Keychain.

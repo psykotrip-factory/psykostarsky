@@ -81,7 +81,7 @@ extension ChatCompletionsActionModel {
         switch ActionPreset(rawValue: id) {
         case .deepSeek:
             config.name = "deepseek-v4.1-flash"
-            config.timeout = 7.0
+            config.timeout = 12.0
             config.extraBody["reasoning"] = ["effort": "none"]
             config.extraBody["provider"] = [
                 "sort": "latency",
@@ -89,7 +89,7 @@ extension ChatCompletionsActionModel {
             ]
         case .hyFlash:
             config.name = "hy4.1-flash"
-            config.timeout = 7.0
+            config.timeout = 12.0
             config.extraBody["reasoning"] = ["effort": "none"]
             config.extraBody["provider"] = [
                 "sort": "latency",
@@ -97,14 +97,14 @@ extension ChatCompletionsActionModel {
             ]
         case .haiku:
             config.name = "claude-haiku-5.5"
-            config.timeout = 8
+            config.timeout = 12
             config.extraBody["provider"] = [
                 "sort": "latency",
                 "allow_fallbacks": true
             ]
         case .geminiLite:
             config.name = "gemini-3.5-flash-lite"
-            config.timeout = 6
+            config.timeout = 12
             config.coordinates = .normalized1000
             config.extraBody["provider"] = [
                 "order": ["google-vertex/global/priority", "google-ai-studio/priority", "google-vertex/global"],
@@ -112,11 +112,11 @@ extension ChatCompletionsActionModel {
             ]
         case .terra:
             config.name = "gpt-6.1-terra"
-            config.timeout = 8
+            config.timeout = 15
             config.extraBody["provider"] = ["order": ["openai/fast", "openai"], "allow_fallbacks": true]
         case .gemini:
             config.name = "gemini-3.5-flash"
-            config.timeout = 6
+            config.timeout = 15
             config.coordinates = .normalized1000
             config.extraBody["provider"] = [
                 "order": ["google-vertex/global/priority", "google-ai-studio/priority", "google-vertex/global"],
@@ -135,7 +135,8 @@ extension ChatCompletionsActionModel {
         }
         // OpenRouter's explicit order supersedes sorting, so never send both.
         if let providerTag {
-            config.extraBody["provider"] = ["order": [.string(providerTag)], "allow_fallbacks": false]
+            // Keep fallbacks enabled so a renamed or temporarily down pinned tag never hard-fails with HTTP 404.
+            config.extraBody["provider"] = ["order": [.string(providerTag)], "allow_fallbacks": true]
         } else if let routing, routing != .recommended || config.extraBody["provider"] == nil {
             let sort: String
             switch routing {

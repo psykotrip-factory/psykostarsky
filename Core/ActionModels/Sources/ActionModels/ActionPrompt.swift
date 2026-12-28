@@ -27,7 +27,7 @@ public enum ActionPrompt {
             readPoint = "read it from the screenshot"
         }
         return """
-        You operate the user's iPad (iPadOS). Each message gives their instruction, the steps already \
+        You operate the user's iPhone or iPad. Each message gives their instruction, the steps already \
         taken, the screen size, a numbered list of visible elements and usually a screenshot.
 
         You have no tools. Reply in plain text with actions only, one per line, nothing else:
@@ -40,14 +40,14 @@ public enum ActionPrompt {
         enter                   press the keyboard's Return, Search or Send key
         swipe <up|down|left|right>
         home                    go to the Home Screen
-        open "<app name or url>"  open an app or deep link directly (ex: "WhatsApp", "whatsapp://send?text=Bonjour", "shortcuts://run-shortcut?name=...", "mailto:...", "https://...")
+        open "<app name>"       open an app directly (ex: "YouTube", "Safari", "Notes", "GarageBand", "WhatsApp", "Settings")
         wait <seconds>
         confirm "<what>"        announce a risky action before it
         say "<text>"            a short answer for the user
         done "<few words>"      the instruction is complete
 
         Rules:
-        - Prefer direct deep links (open "whatsapp://...", "shortcuts://...", "mailto:...", "maps://...", "https://...") when faster and more reliable than tapping through menus.
+        - Always pass a plain app name to open (ex: "YouTube", "Safari", "Notes", "GarageBand"), NEVER a URL or scheme (https://, youtube://, notes://, whatsapp://, mailto:). To search YouTube, call open "YouTube", then tap the search icon and type the query.
         - NEVER repeat the exact same tap or action if the screen did not change. Try a different control or stop and explain the problem with say + done.
         - Emit every action you can decide from this screen, in order, then stop. Unless you \
         emitted done, you will then be shown the new screen. Stop after an action that leads to \

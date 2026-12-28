@@ -16,16 +16,22 @@ extension RunnerClient: PhoneControl {
         ]
         var tree: [String: JSONValue]
         do {
-            tree = try await callPageSource(pageParams, allowEmptyFallback: image != nil)
+            tree = try await callPageSource(pageParams, allowEmptyFallback: true)
         } catch {
-            guard let image else { throw error }
             if error is CancellationError { throw error }
             guard Self.isRecoverableTreeFailure(error) else { throw error }
-            // Keep the vision agent alive using the freshly captured screenshot when AX transiently dies.
-            let screen = try await fallbackScreen(image: image)
+            // Keep both vision looks and ElementListSettling (includeImage: false) alive while an app finishes launching.
+            if let image {
+                let screen = try await fallbackScreen(image: image)
+                return Observation(
+                    jpeg: image.jpeg, width: screen.width, height: screen.height,
+                    elements: [], appBundleID: lastAppBundleID, keyboardVisible: false, capturedAt: sentAt)
+            }
+            let fallback = reportedScreen ?? Frame(x: 0, y: 0, width: 430, height: 932)
+            let screen = (try? await screen(root: nil)) ?? fallback
             return Observation(
-                jpeg: image.jpeg, width: screen.width, height: screen.height,
-                elements: [], appBundleID: "", keyboardVisible: false, capturedAt: sentAt)
+                jpeg: nil, width: screen.width, height: screen.height,
+                elements: [], appBundleID: lastAppBundleID, keyboardVisible: false, capturedAt: sentAt)
         }
         // After a long feed, iCTRL can suppress the whole tree for a minute, even
         // after navigating away. A cap above 200 opts out; bound depth instead.
@@ -128,17 +134,26 @@ extension RunnerClient: PhoneControl {
     }
 
     private func callPageSource(_ params: [String: JSONValue], allowEmptyFallback: Bool) async throws -> [String: JSONValue] {
-        do {
-            return try await callReadOnly("page_source", params)
-        } catch {
-            guard allowEmptyFallback, Self.isRecoverableTreeFailure(error) else { throw error }
-            if Self.isUnhealthyError(error) {
-                _ = try? await call("reset", timeout: 8)
+        let retryDelaysNs: [UInt64] = [450_000_000, 750_000_000]
+        var lastError: Error?
+        for attempt in 0...retryDelaysNs.count {
+            do {
+                return try await callReadOnly("page_source", params, timeout: 8)
+            } catch {
+                lastError = error
+                if error is CancellationError { throw error }
+                // NEVER pile another page_source onto a wedged serial UI queue!
+                guard allowEmptyFallback, Self.shouldRetryPageSource(error), attempt < retryDelaysNs.count else {
+                    throw error
+                }
+                if Self.isUnhealthyError(error) {
+                    _ = try? await call("reset", timeout: 8)
+                }
+                try? await Task.sleep(nanoseconds: retryDelaysNs[attempt])
+                try Task.checkCancellation()
             }
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            try Task.checkCancellation()
-            return try await callReadOnly("page_source", params)
         }
+        throw lastError ?? RunnerError.invalidResponse("page_source failed")
     }
 
     private func callReadOnly(_ method: String, _ params: [String: JSONValue] = [:],
@@ -163,6 +178,19 @@ extension RunnerClient: PhoneControl {
     private static func isUnhealthyError(_ error: Error) -> Bool {
         guard case let RunnerError.rpc(_, message) = error else { return false }
         return message.contains("UI automation is unresponsive")
+    }
+
+    /// True when the runner reported `page_source` is already wedged/holding the serial UI queue.
+    private static func isQueueWedgedError(_ error: Error) -> Bool {
+        guard case let RunnerError.rpc(_, message) = error else { return false }
+        return message.contains("queued behind") || message.contains("exceeded ")
+    }
+
+    /// Only retry `page_source` on fast transient launch errors — never pile onto a stuck queue or timeout.
+    private static func shouldRetryPageSource(_ error: Error) -> Bool {
+        if case RunnerError.timeout = error { return false }
+        if isQueueWedgedError(error) { return false }
+        return isRecoverableTreeFailure(error)
     }
 
     private static func isRecoverableTreeFailure(_ error: Error) -> Bool {
@@ -226,9 +254,20 @@ extension RunnerClient: PhoneControl {
             _ = try await call("home")
         case .open(let app):
             if app.contains("://") || app.hasPrefix("mailto:") || app.hasPrefix("tel:") || app.hasPrefix("sms:") {
-                _ = try await call("open_url", ["url": .string(app)])
+                do {
+                    _ = try await call("open_url", ["url": .string(app)])
+                } catch let err as RunnerError {
+                    guard case .rpc = err, let fallbackBundle = Self.fallbackBundleID(forURL: app) else { throw err }
+                    try await launch(fallbackBundle)
+                }
             } else {
-                try await launch(bundleID(forApp: app) ?? app)
+                // Fast-path known Draw Things aliases so App Store search never opens Pluto TV or Freeform.
+                if let direct = Self.knownBundleID(forApp: app), direct == "com.liuliu.draw-things" {
+                    try await launch(direct)
+                } else {
+                    let resolved = try await bundleID(forApp: app) ?? Self.knownBundleID(forApp: app) ?? app
+                    try await launch(resolved)
+                }
             }
         case .wait(let seconds):
             try await Task.sleep(nanoseconds: Self.nanoseconds(waiting: seconds))
@@ -250,9 +289,24 @@ extension RunnerClient: PhoneControl {
 
     private func screenshot() async throws -> (jpeg: Data, width: Double?, height: Double?) {
         let quality = lastAppBundleID.lowercased().contains("garageband") ? 0.35 : 0.28
-        let shot = try await callReadOnly("screenshot", ["format": "jpeg", "scale": 1, "quality": .number(quality)])
+        let params: [String: JSONValue] = ["format": "jpeg", "scale": 1, "quality": .number(quality)]
+        let shot: [String: JSONValue]
+        do {
+            shot = try await callReadOnly("screenshot", params, timeout: 14)
+        } catch {
+            guard Self.isQueueWedgedError(error) else { throw error }
+            // Let the in-flight page_source clear instead of failing the turn immediately.
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try Task.checkCancellation()
+            shot = try await callReadOnly("screenshot", params, timeout: 14)
+        }
         guard let encoded = shot["data"]?.stringValue, let jpeg = Data(base64Encoded: encoded) else {
             throw RunnerError.invalidResponse("screenshot returned no base64 image data")
+        }
+        if shot["black_frame"]?.boolValue == true {
+            throw RunnerError.invalidResponse(
+                "iCTRL returned an all-black screenshot: unlock the device or relaunch iCTRLUITests-Runner."
+            )
         }
         let width = shot["point_width"]?.doubleValue
         let height = shot["point_height"]?.doubleValue
@@ -338,8 +392,63 @@ extension RunnerClient: PhoneControl {
         }
     }
 
-    /// The bundle id `resolve_app` finds for an app name, or nil when the lookup finds nothing or
-    /// fails on the phone (for example an App Store search that timed out).
+    /// Maps URLs/schemes to real iOS bundle IDs when iCTRL's `open_url` fails (-32000).
+    static func fallbackBundleID(forURL raw: String) -> String? {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.hasPrefix("mailto:") { return "com.apple.mobilemail" }
+        if lower.hasPrefix("tel:") { return "com.apple.mobilephone" }
+        if lower.hasPrefix("sms:") { return "com.apple.MobileSMS" }
+        if lower.hasPrefix("whatsapp://") { return "net.whatsapp.WhatsApp" }
+        if lower.hasPrefix("notes://") || lower.hasPrefix("mobilenotes://") { return "com.apple.mobilenotes" }
+        if lower.hasPrefix("shortcuts://") { return "com.apple.shortcuts" }
+        if lower.hasPrefix("maps://") { return "com.apple.Maps" }
+        if lower.hasPrefix("instagram://") { return "com.burbn.instagram" }
+        if lower.hasPrefix("youtube://") { return "com.google.ios.youtube" }
+        if lower.hasPrefix("garageband://") { return "com.apple.mobilegarageband" }
+        if let url = URL(string: raw), let host = url.host?.lowercased() {
+            if host.contains("youtube.com") || host.contains("youtu.be") { return "com.google.ios.youtube" }
+            if host.contains("instagram.com") { return "com.burbn.instagram" }
+            if host.contains("maps.apple.com") { return "com.apple.Maps" }
+            if host.contains("twitter.com") || host == "x.com" || host.hasSuffix(".x.com") { return "com.atebits.Tweetie2" }
+            if url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https" { return "com.apple.mobilesafari" }
+        }
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return "com.apple.mobilesafari" }
+        return nil
+    }
+
+    /// Fallback bundle IDs for common FR/EN iOS app names when `resolve_app` misses.
+    static func knownBundleID(forApp name: String) -> String? {
+        let key = name
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        switch key {
+        case "youtube": return "com.google.ios.youtube"
+        case "safari": return "com.apple.mobilesafari"
+        case "notes", "apple notes": return "com.apple.mobilenotes"
+        case "garageband", "garage band": return "com.apple.mobilegarageband"
+        case "whatsapp": return "net.whatsapp.WhatsApp"
+        case "instagram", "insta": return "com.burbn.instagram"
+        case "settings", "reglages", "parametres": return "com.apple.Preferences"
+        case "shortcuts", "raccourcis": return "com.apple.shortcuts"
+        case "mail": return "com.apple.mobilemail"
+        case "messages": return "com.apple.MobileSMS"
+        case "maps", "plans": return "com.apple.Maps"
+        case "music", "musique", "apple music": return "com.apple.Music"
+        case "photos": return "com.apple.mobileslideshow"
+        case "camera", "appareil photo": return "com.apple.camera"
+        case "files", "fichiers": return "com.apple.DocumentsApp"
+        case "calendar", "calendrier": return "com.apple.mobilecal"
+        case "clock", "horloge": return "com.apple.mobiletimer"
+        case "weather", "meteo": return "com.apple.weather"
+        case "draw things", "drawthings", "draw thing", "drawthing": return "com.liuliu.draw-things"
+        case "freeform": return "com.apple.freeform"
+        case "x", "twitter": return "com.atebits.Tweetie2"
+        default: return nil
+        }
+    }
+
+    /// The bundle id `resolve_app` finds for an app name, or nil when the lookup finds nothing,
+    /// returns unrelated App Store hits, or fails on the phone (e.g. a timed-out lookup).
     private func bundleID(forApp name: String) async throws -> String? {
         let resolved: [String: JSONValue]
         do {
@@ -349,7 +458,22 @@ extension RunnerClient: PhoneControl {
         }
         let apps = resolved["apps"]?.arrayValue ?? []
         let exact = apps.first { $0["name"]?.stringValue?.caseInsensitiveCompare(name) == .orderedSame }
-        guard let bundleID = (exact ?? apps.first)?["bundle_id"]?.stringValue, !bundleID.isEmpty else { return nil }
+        let matched = exact ?? apps.first { item in
+            guard let candidate = item["name"]?.stringValue else { return false }
+            return Self.appNamesMatch(query: name, candidate: candidate)
+        }
+        guard let bundleID = matched?["bundle_id"]?.stringValue, !bundleID.isEmpty else { return nil }
         return bundleID
+    }
+
+    private static func appNamesMatch(query: String, candidate: String) -> Bool {
+        func compact(_ text: String) -> String {
+            text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+                .filter { $0.isLetter || $0.isNumber }
+        }
+        let q = compact(query)
+        let c = compact(candidate)
+        guard q.count >= 2, c.count >= 2 else { return q == c }
+        return c.contains(q) || q.contains(c)
     }
 }

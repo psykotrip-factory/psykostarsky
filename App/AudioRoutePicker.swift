@@ -20,14 +20,20 @@ enum AudioOutputMode: String, CaseIterable, Identifiable {
     }
 
     func applyToSession(_ session: AVAudioSession = .sharedInstance()) throws {
-        var options: AVAudioSession.CategoryOptions = [.mixWithOthers, .allowAirPlay, .allowBluetoothA2DP]
+        // Use .default mode (not .voiceChat) so startup is instant, AVSpeechSynthesizer plays reliably,
+        // and built-in iPhone output defaults to the speaker instead of the earpiece receiver.
+        var options: AVAudioSession.CategoryOptions = [.mixWithOthers, .defaultToSpeaker, .allowAirPlay]
         if self == .speaker {
-            options.insert(.defaultToSpeaker)
+            options.insert(.allowBluetoothA2DP)
         } else {
             options.insert(.allowBluetoothHFP)
         }
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
-        try session.overrideOutputAudioPort(self == .speaker ? .speaker : .none)
+        try session.setCategory(.playAndRecord, mode: .default, options: options)
+        if self == .speaker {
+            try? session.overrideOutputAudioPort(.speaker)
+        } else {
+            try? session.overrideOutputAudioPort(.none)
+        }
     }
 }
 

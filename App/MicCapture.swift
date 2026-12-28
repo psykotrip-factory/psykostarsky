@@ -25,7 +25,7 @@ final class MicCapture {
     func start(_ output: Output = .meterOnly) throws {
         guard engine == nil else { return }
         let session = AVAudioSession.sharedInstance()
-        // Hardware echo cancellation (.voiceChat) + Bluetooth / AirPlay routing support.
+        // Fast .default playAndRecord session with speaker/Bluetooth routing (no .voiceChat DSP startup lag).
         try AudioOutputMode.currentSaved.applyToSession(session)
         try session.setActive(true)
 
@@ -89,10 +89,26 @@ final class MicCapture {
             switch output {
             case .pcm16(let send):
                 if let data = converter?.convert(samples) { send(data) }
-            case .native(let send): send(buffer)
+            case .native(let send):
+                // Copy off AVAudioEngine's reusable render buffer before handing to SFSpeechRecognizer.
+                if let copy = Self.copyBuffer(buffer) { send(copy) }
             case .meterOnly: break
             }
             return min(1, (sum / Float(samples.count)).squareRoot() * 8)
+        }
+
+        private static func copyBuffer(_ source: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+            let frames = source.frameLength
+            guard frames > 0, let srcData = source.floatChannelData,
+                  let copy = AVAudioPCMBuffer(pcmFormat: source.format, frameCapacity: frames),
+                  let dstData = copy.floatChannelData else { return nil }
+            copy.frameLength = frames
+            let channels = Int(source.format.channelCount)
+            let bytes = Int(frames) * MemoryLayout<Float>.size
+            for ch in 0..<channels {
+                memcpy(dstData[ch], srcData[ch], bytes)
+            }
+            return copy
         }
     }
 }

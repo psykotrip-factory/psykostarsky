@@ -31,7 +31,7 @@ public struct ElementListSettling: ScreenSettling {
     public var timeout: TimeInterval
     public var pollInterval: TimeInterval
 
-    public init(timeout: TimeInterval = 0.9, pollInterval: TimeInterval = 0.08) {
+    public init(timeout: TimeInterval = 1.5, pollInterval: TimeInterval = 0.15) {
         self.timeout = timeout
         self.pollInterval = pollInterval
     }

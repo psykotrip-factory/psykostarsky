@@ -65,22 +65,25 @@ final class VoiceSpeaker: NSObject, ObservableObject {
     /// Thread-safe lock read directly from the audio capture thread and SessionController.
     private struct GateState {
         var speaking = false
+        var speakingDeadline: Date = .distantPast
         var cooldownUntil: Date = .distantPast
     }
     private let gate = OSAllocatedUnfairLock(initialState: GateState())
 
     /// Acoustic reverb tail after playback stops before re-opening the mic to speech recognition.
-    private static let tailCooldownSeconds: TimeInterval = 0.7
+    private static let tailCooldownSeconds: TimeInterval = 0.45
 
     nonisolated var isEchoGated: Bool {
-        gate.withLock { state in
-            state.speaking || Date() < state.cooldownUntil
+        let now = Date()
+        return gate.withLock { state in
+            (state.speaking && now < state.speakingDeadline) || now < state.cooldownUntil
         }
     }
 
     private let synthesizer = AVSpeechSynthesizer()
     private var audioPlayer: AVAudioPlayer?
     private var currentTask: Task<Void, Never>?
+    private var speakingTimeout: DispatchWorkItem?
     private var lastSpokenText = ""
     private var lastSpokenAt = Date.distantPast
 
@@ -89,13 +92,30 @@ final class VoiceSpeaker: NSObject, ObservableObject {
         synthesizer.delegate = self
     }
 
-    private func setSpeaking(_ speaking: Bool) {
+    private func setSpeaking(_ speaking: Bool, maxDuration: TimeInterval = 12) {
+        speakingTimeout?.cancel()
+        speakingTimeout = nil
+        let now = Date()
+        let clamped = max(2.0, min(30.0, maxDuration))
         self.isSpeaking = speaking
         gate.withLock { state in
             if state.speaking && !speaking {
-                state.cooldownUntil = Date().addingTimeInterval(Self.tailCooldownSeconds)
+                state.cooldownUntil = now.addingTimeInterval(Self.tailCooldownSeconds)
             }
             state.speaking = speaking
+            state.speakingDeadline = speaking ? now.addingTimeInterval(clamped) : .distantPast
+        }
+        if speaking {
+            // Failsafe: if AVSpeechSynthesizer / AVAudioPlayer ever drops its finish callback
+            // on a route change, release the echo gate so the microphone never stays muted forever.
+            let item = DispatchWorkItem { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.isSpeaking else { return }
+                    self.setSpeaking(false)
+                }
+            }
+            speakingTimeout = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + clamped, execute: item)
         }
     }
 
@@ -166,7 +186,7 @@ final class VoiceSpeaker: NSObject, ObservableObject {
         player.volume = 1.0
         player.delegate = self
         player.prepareToPlay()
-        setSpeaking(true)
+        setSpeaking(true, maxDuration: max(3.0, player.duration + 1.5))
         guard player.play() else {
             setSpeaking(false)
             throw NSError(domain: "VoiceSpeaker", code: 2, userInfo: [NSLocalizedDescriptionKey: "Impossible de lire le flux audio"])
@@ -224,7 +244,8 @@ final class VoiceSpeaker: NSObject, ObservableObject {
         utterance.voice = bestAppleVoice(for: lang)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
         utterance.volume = 1.0
-        setSpeaking(true)
+        let estimated = max(4.0, min(25.0, Double(text.count) * 0.14 + 3.0))
+        setSpeaking(true, maxDuration: estimated)
         synthesizer.speak(utterance)
     }
 

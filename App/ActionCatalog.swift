@@ -158,6 +158,11 @@ final class ActionCatalog {
         defaults.set(providers, forKey: "actionProviders")
     }
 
+    func clearAllProviders() {
+        providers = [:]
+        defaults.set(providers, forKey: "actionProviders")
+    }
+
     func actionModels(for choice: ActionChoice, apiKey: String)
         -> (primary: ChatCompletionsActionModel, fallback: ChatCompletionsActionModel?) {
         let primary = ChatCompletionsActionModel.openRouterModel(
@@ -165,7 +170,7 @@ final class ActionCatalog {
             effort: effort(for: choice), providerTag: provider(for: choice))
         switch choice {
         case .automatic:
-            return (primary, .openRouterModel(id: ActionPreset.hyFlash.rawValue, apiKey: apiKey, routing: routing))
+            return (primary, .openRouterModel(id: ActionPreset.geminiLite.rawValue, apiKey: apiKey, routing: routing))
         case .freeOnly:
             return (primary, .openRouterModel(id: ActionChoice.freeFallbackID, apiKey: apiKey, routing: routing))
         case .local, .onDevice:

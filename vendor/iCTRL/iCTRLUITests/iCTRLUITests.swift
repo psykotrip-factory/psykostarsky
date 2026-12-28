@@ -321,10 +321,21 @@ final class iCTRLUITests: XCTestCase, UNUserNotificationCenterDelegate {
         }
     }
 
+    private static let authLock = NSLock()
+    private static var _notAuthorized = false
+    static var isNotAuthorized: Bool {
+        get { authLock.lock(); defer { authLock.unlock() }; return _notAuthorized }
+        set { authLock.lock(); defer { authLock.unlock() }; _notAuthorized = newValue }
+    }
+
     /// Swallow XCTest failure reports so a slow/hung interaction can't tear the
     /// test (and the server) down. (WebDriverAgent overrides the same path.)
     override func record(_ issue: XCTIssue) {
-        Self.logBuffer.append("⚠️ XCTest issue swallowed: \(issue.compactDescription.prefix(120))")
+        let desc = issue.compactDescription
+        if desc.contains("Not authorized for performing UI testing actions") {
+            Self.isNotAuthorized = true
+        }
+        Self.logBuffer.append("⚠️ XCTest issue swallowed: \(desc.prefix(120))")
         // Intentionally NOT calling super — do not propagate the failure.
     }
 
@@ -367,6 +378,7 @@ final class iCTRLUITests: XCTestCase, UNUserNotificationCenterDelegate {
     }
 
     func testStartServer() throws {
+        Self.isNotAuthorized = false
         // Tell the bootstrap watchdog the test actually began, so it won't re-kick
         // runTestsInBackground: (the watchdog covers the case where the first-launch
         // passcode prompt interrupted the XCTest bootstrap). Do this FIRST so a

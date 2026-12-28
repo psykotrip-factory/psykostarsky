@@ -75,7 +75,7 @@ final class ChatCompletionsActionModelTests: XCTestCase {
         XCTAssertEqual(pinnedJSON["reasoning"] as? [String: String], ["effort": "none"])
         let route = try XCTUnwrap(pinnedJSON["provider"] as? [String: Any])
         XCTAssertEqual(route["order"] as? [String], ["modal/fast"])
-        XCTAssertEqual(route["allow_fallbacks"] as? Bool, false)
+        XCTAssertEqual(route["allow_fallbacks"] as? Bool, true)
         XCTAssertNil(route["sort"])
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct StardiveApp: App {
     @StateObject private var session = SessionController.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         #if DEBUG
@@ -16,6 +17,11 @@ struct StardiveApp: App {
             ContentView()
                 .environmentObject(session)
                 .preferredColorScheme(.dark)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, session.isRunning, session.isChatOnly {
+                Task { await session.stop() }
+            }
         }
     }
 }

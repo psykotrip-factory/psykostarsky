@@ -191,11 +191,19 @@ ipa: build
 		IDENT=-; KEEP=; \
 		echo "   using: ad-hoc (UNSIGNED=1)"; \
 	else \
+		TMP_CERT_DIR="$$(mktemp -d)"; \
+		trap 'rm -rf "$$TMP_CERT_DIR"' EXIT; \
+		SHA=""; \
+		if codesign -d --extract-certificates="$$TMP_CERT_DIR/c" "$$APP" >/dev/null 2>&1 && [ -f "$$TMP_CERT_DIR/c0" ]; then \
+			SHA="$$(openssl x509 -inform DER -in "$$TMP_CERT_DIR/c0" -noout -fingerprint -sha1 2>/dev/null | cut -d= -f2 | tr -d ':')"; \
+		fi; \
 		AUTH="$$(codesign -dvv "$$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)"; \
-		if [ -z "$$AUTH" ]; then echo "🔴 could not read signing identity from $$APP"; exit 1; fi; \
-		SHA="$$(security find-identity -v -p codesigning 2>/dev/null | grep -F "$$AUTH" | head -1 | awk '{print $$2}')"; \
-		IDENT="$${SHA:-$$AUTH}"; KEEP=--preserve-metadata=entitlements; \
-		echo "   using: $$AUTH ($$IDENT)"; \
+		if [ -z "$$SHA" ] && [ -z "$$AUTH" ]; then echo "🔴 could not read signing identity from $$APP"; exit 1; fi; \
+		if [ -z "$$SHA" ]; then \
+			SHA="$$(security find-identity -v -p codesigning 2>/dev/null | grep -F "$$AUTH" | tail -1 | awk '{print $$2}')"; \
+		fi; \
+		IDENT="$${SHA:-$$AUTH}"; KEEP="--preserve-metadata=entitlements --generate-entitlement-der"; \
+		echo "   using cert SHA-1: $$IDENT"; \
 	fi; \
 	for dylib in "$$APP/Frameworks/"*.dylib; do \
 		[ -f "$$dylib" ] || continue; \

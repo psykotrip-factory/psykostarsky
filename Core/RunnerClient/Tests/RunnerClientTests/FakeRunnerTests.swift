@@ -120,6 +120,62 @@ final class FakeRunnerTests: XCTestCase {
         XCTAssertEqual(runner.calls.map(\.method), ["resolve_app", "launch_app", "is_locked"])
     }
 
+    func testOpenURLFallsBackToLaunchAppOnRunnerError() async throws {
+        let runner = try await FakeRunner { call in
+            switch call.method {
+            case "open_url":
+                .rpcError(code: -32000, message: "Could not open 'https://www.youtube.com/results?search_query=Ninho'")
+            case "launch_app":
+                .result(["ok": true])
+            default:
+                .rpcError(code: -32601, message: "Method not found")
+            }
+        }
+        defer { runner.stop() }
+        try await runner.client().perform(
+            .open(app: "https://www.youtube.com/results?search_query=Ninho"),
+            decidedFrom: calculator
+        )
+        XCTAssertEqual(runner.calls.map(\.method), ["open_url", "launch_app"])
+        XCTAssertEqual(runner.calls.last?.params["bundle_id"]?.stringValue, "com.google.ios.youtube")
+    }
+
+    func testObserveWithoutImageSurvivesLaunchingAppTreeError() async throws {
+        var pageCalls = 0
+        let runner = try await FakeRunner { call in
+            if call.method == "page_source" {
+                pageCalls += 1
+                if pageCalls < 3 {
+                    return .rpcError(code: -32000, message: "Could not snapshot the accessibility tree. The app may still be launching — wait a moment.")
+                }
+                return .result([
+                    "source": "Application, {{0, 0}, {440, 956}}\n  Button, label: 'Search', {{390, 60}, {40, 40}}",
+                    "bundle_id": "com.google.ios.youtube",
+                ])
+            }
+            return .result(["point_width": 440, "point_height": 956])
+        }
+        defer { runner.stop() }
+        let seen = try await runner.client().observe(includeImage: false)
+        XCTAssertEqual(pageCalls, 3)
+        XCTAssertEqual(seen.elements.first?.label, "Search")
+        XCTAssertEqual(seen.appBundleID, "com.google.ios.youtube")
+    }
+
+    func testObserveWithoutImageReturnsEmptyInsteadOfThrowingWhenTreeStaysBusy() async throws {
+        let runner = try await FakeRunner { call in
+            if call.method == "page_source" {
+                return .rpcError(code: -32000, message: "Could not snapshot the accessibility tree. The app may still be launching — wait a moment.")
+            }
+            return .result(["point_width": 440, "point_height": 956])
+        }
+        defer { runner.stop() }
+        let seen = try await runner.client().observe(includeImage: false)
+        XCTAssertTrue(seen.elements.isEmpty)
+        XCTAssertEqual(seen.width, 440)
+        XCTAssertEqual(seen.height, 956)
+    }
+
     func testAFailedLaunchOnAnUnlockedPhoneCarriesTheRunnersMessage() async throws {
         for lockCheck in [FakeRunner.Answer.result(["locked": false]), .rpcError(code: -32601, message: "Method not found")] {
             let runner = try await refusingLaunch(lockCheck: lockCheck)
@@ -269,7 +325,45 @@ final class FakeRunnerTests: XCTestCase {
         XCTAssertEqual(seen.jpeg, jpeg)
         XCTAssertEqual([seen.width, seen.height], [1194, 834])
         XCTAssertEqual(seen.elements, [])
-        XCTAssertEqual(runner.calls.map(\.method), ["screenshot", "page_source", "page_source"])
+        XCTAssertEqual(runner.calls.map(\.method), ["screenshot", "page_source", "page_source", "page_source"])
+    }
+
+    func testPageSourceNeverPilesRetriesWhenQueuedBehindStuckCall() async throws {
+        var pageCalls = 0
+        let runner = try await FakeRunner { call in
+            if call.method == "page_source" {
+                pageCalls += 1
+                return .rpcError(code: -32000, message: "page_source has NOT run yet: it is queued behind page_source, which is stuck.")
+            }
+            return .result(["point_width": 440, "point_height": 956])
+        }
+        defer { runner.stop() }
+        let seen = try await runner.client().observe(includeImage: false)
+        XCTAssertEqual(pageCalls, 1)
+        XCTAssertTrue(seen.elements.isEmpty)
+    }
+
+    func testScreenshotWaitsOnceWhenQueuedBehindPageSource() async throws {
+        var shotCalls = 0
+        let fakeJPEG = Data(repeating: 0xAB, count: 1200).base64EncodedString()
+        let runner = try await FakeRunner { call in
+            switch call.method {
+            case "screenshot":
+                shotCalls += 1
+                if shotCalls == 1 {
+                    return .rpcError(code: -32000, message: "screenshot has NOT run yet: it is queued behind page_source (running 15s)")
+                }
+                return .result(["data": .string(fakeJPEG), "point_width": 440, "point_height": 956])
+            case "page_source":
+                return .result(["source": "Application, {{0, 0}, {440, 956}}", "bundle_id": "com.google.ios.youtube"])
+            default:
+                return .result(["point_width": 440, "point_height": 956])
+            }
+        }
+        defer { runner.stop() }
+        let seen = try await runner.client().observe(includeImage: true)
+        XCTAssertEqual(shotCalls, 2)
+        XCTAssertEqual(seen.jpeg?.count, 1200)
     }
 
     func testObserveResetsAndRetriesWhenUIChannelIsUnhealthy() async throws {
@@ -502,6 +596,53 @@ final class FakeRunnerTests: XCTestCase {
         }
         let stored = await client.credentials
         XCTAssertNil(stored)
+    }
+
+    func testScreenshotRejectsAllBlackFrameFlag() async throws {
+        let jpeg = Data(repeating: 0x11, count: 1200).base64EncodedString()
+        let runner = try await FakeRunner { call in
+            if call.method == "screenshot" {
+                return .result([
+                    "data": .string(jpeg),
+                    "point_width": 430,
+                    "point_height": 932,
+                    "black_frame": true,
+                ])
+            }
+            return .result([:])
+        }
+        defer { runner.stop() }
+        let client = runner.client()
+        do {
+            _ = try await client.observe(includeImage: true)
+            XCTFail("expected invalidResponse for all-black frame")
+        } catch let RunnerError.invalidResponse(message) {
+            XCTAssertTrue(message.contains("all-black"), "unexpected message: \(message)")
+        }
+    }
+
+    func testOpenDrawThingsUsesDirectBundleWithoutAppStoreSearch() async throws {
+        let runner = try await FakeRunner { call in
+            if call.method == "resolve_app" {
+                XCTFail("should not call resolve_app for Draw Things")
+            }
+            return .result([:])
+        }
+        defer { runner.stop() }
+        try await runner.client().perform(.open(app: "DrawThing"), decidedFrom: calculator)
+        XCTAssertEqual(runner.calls, [.init("launch_app", ["bundle_id": "com.liuliu.draw-things"])])
+    }
+
+    func testOpenRejectsUnrelatedAppStoreHit() async throws {
+        let runner = try await FakeRunner { call in
+            if call.method == "resolve_app" {
+                return .result(["apps": .array([["name": "Pluto TV", "bundle_id": "tv.pluto.ios"]])])
+            }
+            return .result([:])
+        }
+        defer { runner.stop() }
+        try await runner.client().perform(.open(app: "Drawing App"), decidedFrom: calculator)
+        XCTAssertEqual(runner.calls.last, .init("launch_app", ["bundle_id": "Drawing App"]))
     }
 
     func testAPairingReplyWithoutAKeyIsInvalid() async throws {
