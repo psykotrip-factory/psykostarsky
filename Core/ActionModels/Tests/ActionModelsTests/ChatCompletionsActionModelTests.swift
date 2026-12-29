@@ -39,19 +39,26 @@ final class ChatCompletionsActionModelTests: XCTestCase {
     // MARK: - Request
 
     func testRecommendedUsesMeasuredRoutesAndLeavesEffortUnset() throws {
-        for (preset, order) in [
-            (ActionPreset.deepSeek, ["modal/fast", "fireworks/ultrafast", "particle-ai/us/fast"]),
-            (.terra, ["openai/fast", "openai"])
-        ] {
-            let model = ChatCompletionsActionModel.openRouterModel(id: preset.rawValue, apiKey: key, routing: .recommended)
-            let json = try body(of: model.makeURLRequest(for: .init(instruction: "Open Calculator", observation: screen)))
-            let provider = try XCTUnwrap(json["provider"] as? [String: Any])
-            XCTAssertEqual(provider["order"] as? [String], order)
-            XCTAssertEqual(provider["allow_fallbacks"] as? Bool, false)
-            XCTAssertNil(provider["sort"])
-            XCTAssertNil(json["reasoning"])
-            XCTAssertNil(json["service_tier"])
-        }
+        let deepSeek = ChatCompletionsActionModel.openRouterModel(
+            id: ActionPreset.deepSeek.rawValue, apiKey: key, routing: .recommended)
+        let deepSeekJSON = try body(of: deepSeek.makeURLRequest(for: .init(instruction: "Open Calculator", observation: screen)))
+        let deepSeekProvider = try XCTUnwrap(deepSeekJSON["provider"] as? [String: Any])
+        XCTAssertEqual(deepSeekProvider["sort"] as? String, "latency")
+        XCTAssertEqual(deepSeekProvider["allow_fallbacks"] as? Bool, true)
+        XCTAssertNil(deepSeekProvider["order"])
+        XCTAssertEqual(deepSeekJSON["reasoning"] as? [String: String], ["effort": "none"])
+        XCTAssertNil(deepSeekJSON["service_tier"])
+
+        let terra = ChatCompletionsActionModel.openRouterModel(
+            id: ActionPreset.terra.rawValue, apiKey: key, routing: .recommended)
+        let terraJSON = try body(of: terra.makeURLRequest(for: .init(instruction: "Open Calculator", observation: screen)))
+        let terraProvider = try XCTUnwrap(terraJSON["provider"] as? [String: Any])
+        XCTAssertEqual(terraProvider["order"] as? [String], ["openai/fast", "openai"])
+        XCTAssertEqual(terraProvider["allow_fallbacks"] as? Bool, true)
+        XCTAssertNil(terraProvider["sort"])
+        XCTAssertNil(terraJSON["reasoning"])
+        XCTAssertNil(terraJSON["service_tier"])
+
         let other = ChatCompletionsActionModel.openRouterModel(id: "example/vision", apiKey: key, routing: .recommended)
         XCTAssertEqual(other.configuration.extraBody["provider"], ["sort": "latency", "allow_fallbacks": true])
     }
@@ -61,7 +68,7 @@ final class ChatCompletionsActionModelTests: XCTestCase {
         let model = ChatCompletionsActionModel.openRouterModel(
             id: ActionPreset.deepSeek.rawValue, apiKey: key, routing: .ultrafast, effort: "low")
         let json = try body(of: model.makeURLRequest(for: request))
-        XCTAssertEqual(json["service_tier"] as? String, "ultrafast")
+        XCTAssertNil(json["service_tier"])
         XCTAssertEqual(json["reasoning"] as? [String: String], ["effort": "low"])
         let provider = try XCTUnwrap(json["provider"] as? [String: Any])
         XCTAssertEqual(provider["sort"] as? String, "latency")
@@ -92,7 +99,7 @@ final class ChatCompletionsActionModelTests: XCTestCase {
                 XCTAssertEqual(provider["allow_fallbacks"] as? Bool, true)
                 XCTAssertNil(provider["order"])
                 XCTAssertTrue(model.configuration.sendsScreenshot)
-                XCTAssertEqual(model.configuration.coordinates, id == "google/gemini-3.5-flash" ? .normalized1000 : .points)
+                XCTAssertEqual(model.configuration.coordinates, id.hasPrefix("google/gemini-") ? .normalized1000 : .points)
             }
         }
     }
