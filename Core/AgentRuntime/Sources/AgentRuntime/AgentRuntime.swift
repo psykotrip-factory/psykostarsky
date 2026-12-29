@@ -21,10 +21,20 @@ public actor AgentRuntime {
     public let memory: AgentMemoryStore
     public let scheduler: AgentTaskScheduler
 
-    public init(directory: URL, tools: [any AgentTool] = []) throws {
-        self.tools = ToolRegistry(tools: tools)
-        self.memory = try AgentMemoryStore(fileURL: directory.appendingPathComponent("memory.json"))
-        self.scheduler = try AgentTaskScheduler(fileURL: directory.appendingPathComponent("schedules.json"))
+    public init(directory: URL, tools additionalTools: [any AgentTool] = [], includeBuiltInTools: Bool = true) throws {
+        let memoryStore = try AgentMemoryStore(fileURL: directory.appendingPathComponent("memory.json"))
+        let taskScheduler = try AgentTaskScheduler(fileURL: directory.appendingPathComponent("schedules.json"))
+        var allTools: [any AgentTool] = additionalTools
+        if includeBuiltInTools {
+            allTools.append(contentsOf: [
+                ClockTool(),
+                MemoryTool(memory: memoryStore),
+                SchedulerTool(scheduler: taskScheduler),
+            ])
+        }
+        self.memory = memoryStore
+        self.scheduler = taskScheduler
+        self.tools = ToolRegistry(tools: allTools)
     }
 
     public func context(for query: String, now: Date = Date()) async -> AgentContextSnapshot {
