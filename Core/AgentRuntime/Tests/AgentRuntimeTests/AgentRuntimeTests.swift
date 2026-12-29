@@ -111,8 +111,46 @@ final class AgentRuntimeTests: XCTestCase {
         _ = try await runtime.scheduler.schedule(AgentScheduledTask(title: "Brief", prompt: "Résume", nextRunAt: Date(timeIntervalSince1970: 1)))
 
         let context = await runtime.context(for: "PsykoStarsky", now: Date(timeIntervalSince1970: 1_800_000_000))
-        XCTAssertEqual(context.tools.map { $0.name }, ["echo"])
+        XCTAssertEqual(context.tools.map { $0.name }, ["clock.now", "echo", "memory", "scheduler"])
         XCTAssertEqual(context.memories.count, 1)
         XCTAssertEqual(context.dueTasks.count, 1)
+    }
+
+    func testBuiltInToolsRememberSearchAndSchedule() async throws {
+        let runtime = try AgentRuntime(directory: directory, tools: [EchoTool()])
+        let remember = await runtime.execute(AgentToolCall(name: "memory", arguments: [
+            "action": "remember", "text": "Tezz utilise PsykoStarsky sur iPhone", "tags": "projet"
+        ]))
+        XCTAssertFalse(remember.isError)
+        let search = await runtime.execute(AgentToolCall(name: "memory", arguments: [
+            "action": "search", "query": "PsykoStarsky"
+        ]))
+        XCTAssertFalse(search.isError)
+        XCTAssertTrue(search.output.contains("Tezz utilise PsykoStarsky"))
+
+        let scheduled = await runtime.execute(AgentToolCall(name: "scheduler", arguments: [
+            "action": "schedule", "title": "Brief", "prompt": "Résume ma journée", "delay_seconds": "3600"
+        ]))
+        XCTAssertFalse(scheduled.isError)
+        XCTAssertTrue(scheduled.output.hasPrefix("Scheduled "))
+
+        let list = await runtime.execute(AgentToolCall(name: "scheduler", arguments: ["action": "list"]))
+        XCTAssertFalse(list.isError)
+        XCTAssertTrue(list.output.contains("Brief"))
+
+        let clock = await runtime.execute(AgentToolCall(name: "clock.now"))
+        XCTAssertFalse(clock.isError)
+        XCTAssertFalse(clock.output.isEmpty)
+
+        let snapshot = await runtime.context(for: "PsykoStarsky")
+        let prompt = AgentContextPrompt.text(for: snapshot)
+        XCTAssertTrue(prompt.contains("clock.now"))
+        XCTAssertTrue(prompt.contains("Tezz utilise PsykoStarsky"))
+    }
+
+    func testBuiltInToolsCanBeDisabled() async throws {
+        let runtime = try AgentRuntime(directory: directory, tools: [EchoTool()], includeBuiltInTools: false)
+        let context = await runtime.context(for: "test")
+        XCTAssertEqual(context.tools.map { $0.name }, ["echo"])
     }
 }
