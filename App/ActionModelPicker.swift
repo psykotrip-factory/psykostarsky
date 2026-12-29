@@ -7,6 +7,8 @@ struct ActionModelPicker: View {
     @EnvironmentObject private var session: SessionController
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var localTokenDraft = ""
+    @State private var localTokenSaved = SecretStore.get(.localBridge) != nil
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -314,6 +316,28 @@ struct ActionModelPicker: View {
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
                 .font(.caption.monospaced())
+            SecureField(localTokenSaved ? "Token enregistré (Coller pour remplacer)" : "Token du pont local (si --lan)", text: $localTokenDraft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.caption.monospaced())
+            if !localTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button("Enregistrer le token") {
+                    let clean = localTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !clean.isEmpty else { return }
+                    SecretStore.set(clean, for: .localBridge)
+                    localTokenSaved = true
+                    localTokenDraft = ""
+                }
+                .font(.caption)
+            }
+            if localTokenSaved {
+                Button("Supprimer le token", role: .destructive) {
+                    SecretStore.remove(.localBridge)
+                    localTokenSaved = false
+                    localTokenDraft = ""
+                }
+                .font(.caption)
+            }
             TextField("Model ID", text: $catalog.localModel)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -343,7 +367,7 @@ struct ActionModelPicker: View {
         } header: {
             Text("Local Server · Hors ligne (0 $)")
         } footer: {
-            Text("Utilise ton Mac (LM Studio ou Ollama) sur le Wi-Fi local ou Tailscale, sans internet ni clé OpenRouter.")
+            Text("Utilise ton Mac (LM Studio ou Ollama) sur le Wi-Fi local ou Tailscale, sans internet ni clé OpenRouter. Pour un accès Wi-Fi, lance tools/stardive_local_bridge.py --lan et colle le token affiché ci-dessus.")
         }
     }
 

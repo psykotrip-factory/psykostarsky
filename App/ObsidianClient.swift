@@ -62,7 +62,7 @@ enum ObsidianClient {
     static var token: String? { SecretStore.get(.obsidian) }
     static var isConfigured: Bool {
         guard let t = token, !t.isEmpty else { return false }
-        return URL(string: baseURLString) != nil
+        return endpointURL(path: "/obsidian/health") != nil
     }
 
     static func run(_ command: ObsidianCommand) async -> String {
@@ -109,8 +109,10 @@ enum ObsidianClient {
     }
 
     static func search(query: String, limit: Int = 5) async throws -> [(path: String, snippet: String)] {
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        let json = try await request(path: "/obsidian/search?q=\(encoded)&limit=\(limit)")
+        let json = try await request(path: "/obsidian/search", queryItems: [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "limit", value: String(limit)),
+        ])
         let rows = (json["results"] as? [[String: Any]]) ?? []
         return rows.compactMap { row in
             guard let path = row["path"] as? String else { return nil }
@@ -119,8 +121,9 @@ enum ObsidianClient {
     }
 
     static func read(path: String) async throws -> (path: String, content: String, truncated: Bool) {
-        let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
-        let json = try await request(path: "/obsidian/read?path=\(encoded)")
+        let json = try await request(path: "/obsidian/read", queryItems: [
+            URLQueryItem(name: "path", value: path),
+        ])
         return (
             json["path"] as? String ?? path,
             json["content"] as? String ?? "",
@@ -136,13 +139,25 @@ enum ObsidianClient {
         return json["path"] as? String ?? "memory/daily.md"
     }
 
-    private static func request(path: String, method: String = "GET", body: Data? = nil) async throws -> [String: Any] {
+    /// Builds an endpoint URL without ever concatenating raw user input into the query string.
+    /// URLComponents escapes ampersands, equals signs, plus signs and hashes inside query values.
+    static func endpointURL(path: String, queryItems: [URLQueryItem] = []) -> URL? {
+        let base = baseURLString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard var components = URLComponents(string: base),
+              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = components.host, !host.isEmpty, !host.uppercased().contains("YOUR_"),
+              path.hasPrefix("/") else { return nil }
+        components.path += path
+        if !queryItems.isEmpty { components.queryItems = queryItems }
+        return components.url
+    }
+
+    private static func request(path: String, queryItems: [URLQueryItem] = [], method: String = "GET", body: Data? = nil) async throws -> [String: Any] {
         guard let token = token, !token.isEmpty else {
             throw ObsidianError.message("ajoute le token Obsidian dans Settings → Obsidian Vault (Mac).")
         }
-        let base = baseURLString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let url = URL(string: base + path) else {
-            throw ObsidianError.message("URL invalide : \(base)")
+        guard let url = endpointURL(path: path, queryItems: queryItems) else {
+            throw ObsidianError.message("URL invalide : \(baseURLString)")
         }
         var req = URLRequest(url: url, timeoutInterval: 8)
         req.httpMethod = method
