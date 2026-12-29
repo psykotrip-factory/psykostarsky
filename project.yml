@@ -12,6 +12,8 @@ packages:
     path: Core/ActionModels
   AgentLoop:
     path: Core/AgentLoop
+  AgentRuntime:
+    path: Core/AgentRuntime
   SonioxSpeech:
     path: Core/SonioxSpeech
 # The signing team and the bundle prefix come from Config/Local.xcconfig, which is not tracked.
@@ -37,6 +39,7 @@ targets:
       - package: RunnerClient
       - package: ActionModels
       - package: AgentLoop
+      - package: AgentRuntime
       - package: SonioxSpeech
     info:
       path: App/Info.plist
