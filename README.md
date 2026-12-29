@@ -1,7 +1,7 @@
 # PsykoStarsky
 
 <p>
-  <a href="https://github.com/psykotrip-factory/psykostarsky/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.0--lite-00f0ff?style=flat-square" alt="Release v1.1.0-lite"></a>
+  <a href="https://github.com/psykotrip-factory/psykostarsky/releases/latest"><img src="https://img.shields.io/github/v/release/psykotrip-factory/psykostarsky?style=flat-square&label=release&color=00f0ff" alt="Latest GitHub release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-8b5cf6?style=flat-square" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/platform-iPhone%20%26%20iPadOS-ff2ea6?style=flat-square" alt="iPhone & iPadOS">
   <a href="https://psykotrip-factory.github.io/psykostarsky/"><img src="https://img.shields.io/badge/site-GitHub%20Pages-1fe4a3?style=flat-square" alt="Live Site"></a>
@@ -50,11 +50,19 @@
    xcodegen generate
    xcodebuild -project Stardive.xcodeproj -scheme Stardive -destination "id=<YOUR_IPHONE_OR_IPAD_UDID>" -allowProvisioningUpdates build
    ```
-5. **(Optional) Local Mac LAN bridge**:
+5. **(Optional) Local Mac bridge**:
    ```bash
+   # Loopback only (default): Mac-local apps only.
    python3 tools/stardive_local_bridge.py
-   # Exposes :1235 -> LM Studio (127.0.0.1:1234) and :11436 -> Ollama bridge (127.0.0.1:11435)
-   # Restricted to loopback, RFC1918 LAN, link-local, and Tailscale CGNAT (100.64.0.0/10).
+
+   # For an iPhone/iPad on the same Wi-Fi or Tailscale, opt in explicitly:
+   python3 tools/stardive_local_bridge.py --lan
+   # --lan prints a generated bearer token at startup.
+   # Paste it in the app: Action Model → Local Server → Token du pont local.
+   # You can also supply a fixed token with PSYKO_BRIDGE_TOKEN or --token.
+
+   # Ports: :1235 -> LM Studio (127.0.0.1:1234), :11436 -> Ollama bridge (127.0.0.1:11435)
+   # LAN clients are limited to loopback, RFC1918, link-local and Tailscale CGNAT (100.64.0.0/10).
    ```
 
 ## License & Attribution
