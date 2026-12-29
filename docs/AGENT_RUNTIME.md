@@ -1,0 +1,19 @@
+# Socle agent de PsykoStarsky
+
+Cette branche ajoute le paquet Swift `Core/AgentRuntime`, première brique pour donner à PsykoStarsky les mêmes facultés que Twin sans refaire le modèle.
+
+## Contenu
+
+- `AgentTool` / `ToolRegistry` : contrat pour exposer des outils (mail, calendrier, HTTP, contrôle du téléphone, etc.) avec un nom, un résumé, des paramètres et un résultat texte. Le registre est un acteur Swift, donc sûr en concurrence.
+- `AgentMemoryStore` : mémoire persistante JSON, avec création/mise à jour, suppression et recherche lexicale simple. Aucune clé ni aucun secret ne doit y être stocké.
+- `AgentTaskScheduler` : file de tâches persistantes, avec échéance, récurrence (`once`, `hourly`, `daily`, `weekly`) et marquage d’exécution.
+- `AgentRuntime` : assemble les trois et produit un `AgentContextSnapshot` (outils disponibles, mémoires pertinentes, tâches dues) à injecter dans le prompt.
+
+## Ce qui reste à brancher dans l’app
+
+1. Enregistrer les connecteurs réels (Gmail, GitHub, Obsidian, HTTP, etc.) comme `AgentTool` ; l’authentification doit rester dans le Trousseau iOS.
+2. Ajouter un adaptateur entre `AgentContextSnapshot` et le modèle d’action utilisé par `SessionController`.
+3. Brancher `BGTaskScheduler` sur `AgentTaskScheduler.due(at:)` pour les tâches de fond.
+4. Remplacer la recherche lexicale par des embeddings si le volume de mémoire augmente.
+
+Le paquet est ajouté à `project.yml` et testé par la CI existante des paquets `Core/*`. Aucun changement direct sur `main`.
