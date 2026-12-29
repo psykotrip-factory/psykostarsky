@@ -17,3 +17,11 @@ Cette branche ajoute le paquet Swift `Core/AgentRuntime`, première brique pour 
 4. Remplacer la recherche lexicale par des embeddings si le volume de mémoire augmente.
 
 Le paquet est ajouté à `project.yml` et testé par la CI existante des paquets `Core/*`. Aucun changement direct sur `main`.
+
+## Contraintes produit
+
+- Réponses en direct (streaming token par token) sans attendre la fin de la génération.
+- Disponible sur iPhone, iPad et Mac ; le code doit rester compatible iOS et macOS et éviter les dépendances spécifiques à une seule plateforme.
+- Priorité à la vitesse : peu d’allers-retours, outils appelés directement, cache local et modèles rapides quand c’est possible.
+- Computer use intégré : pilotage d’applications et de pages via un canal de contrôle direct, avec confirmation pour les actions risquées.
+- Les secrets restent dans le Trousseau iOS/macOS et les connecteurs doivent fonctionner aussi bien sur mobile que sur Mac.
