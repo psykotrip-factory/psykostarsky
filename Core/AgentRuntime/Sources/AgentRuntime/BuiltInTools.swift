@@ -52,7 +52,7 @@ public struct MemoryTool: AgentTool {
         switch (call.arguments["action"] ?? "").lowercased() {
         case "remember":
             let text = call.arguments["text"] ?? ""
-            let tags = (call.arguments["tags"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let tags = (call.arguments["tags"] ?? "").split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             let entry = try await memory.remember(text, tags: tags)
             return "Saved memory " + entry.id
         case "search":
