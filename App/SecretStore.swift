@@ -6,6 +6,8 @@ import Security
 enum SecretStore {
     enum Name: String, CaseIterable {
         case openrouter, cerebras, gmi, soniox, obsidian
+        /// Bearer token for the optional local Mac bridge (`--lan`).
+        case localBridge
         /// The JSON-encoded pairing with the on-phone runner.
         case runner
     }
