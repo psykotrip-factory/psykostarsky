@@ -26,11 +26,12 @@ public actor AgentRuntime {
         let taskScheduler = try AgentTaskScheduler(fileURL: directory.appendingPathComponent("schedules.json"))
         var allTools: [any AgentTool] = additionalTools
         if includeBuiltInTools {
-            allTools.append(contentsOf: [
+            let builtIns: [any AgentTool] = [
                 ClockTool(),
                 MemoryTool(memory: memoryStore),
                 SchedulerTool(scheduler: taskScheduler),
-            ])
+            ]
+            allTools.append(contentsOf: builtIns)
         }
         self.memory = memoryStore
         self.scheduler = taskScheduler
