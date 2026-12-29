@@ -95,6 +95,13 @@ final class ActionCatalog {
     var localNormalized1000: Bool {
         didSet { defaults.set(localNormalized1000, forKey: "localNormalized1000") }
     }
+
+    /// Bearer token for the local bridge. Missing token falls back to the historical
+    /// loopback placeholder, which is accepted only when the bridge runs without auth.
+    var localAPIToken: String {
+        let saved = SecretStore.get(.localBridge)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return saved.isEmpty ? "local" : saved
+    }
     private(set) var localModels: [String] = []
     private(set) var localStatus = ""
     private(set) var loadingLocal = false
@@ -186,7 +193,7 @@ final class ActionCatalog {
         let model = localModel.trimmingCharacters(in: .whitespacesAndNewlines)
         let chosen = model.isEmpty ? Self.defaultLocalModel : model
         let coords: ModelCoordinates = localNormalized1000 ? .normalized1000 : .points
-        return .localOpenAI(endpoint: url, model: chosen, coordinates: coords, timeout: 45, disableThinking: true)
+        return .localOpenAI(endpoint: url, model: chosen, apiKey: localAPIToken, coordinates: coords, timeout: 45, disableThinking: true)
     }
 
     static func chatCompletionsURL(from raw: String) -> URL? {
@@ -224,7 +231,7 @@ final class ActionCatalog {
         loadingLocal = true
         defer { loadingLocal = false }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-        req.setValue("Bearer local", forHTTPHeaderField: "Authorization")
+        req.setValue("Bearer \(localAPIToken)", forHTTPHeaderField: "Authorization")
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
