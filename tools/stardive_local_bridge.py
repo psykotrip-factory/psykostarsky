@@ -1,19 +1,29 @@
 #!/usr/bin/env python3
 """
-Local-subnet HTTP streaming bridge for Stardive on iPad (LAN offline mode).
-- 0.0.0.0:1235  -> 127.0.0.1:1234  (LM Studio)
-- 0.0.0.0:11436 -> 127.0.0.1:11435 (Ollama thinking-off bridge)
-Only allows clients from loopback, RFC1918 LAN, link-local, or Tailscale CGNAT.
+Local HTTP bridge for PsykoStarsky (loopback by default; opt-in LAN / Tailscale).
+- 127.0.0.1:1235  -> 127.0.0.1:1234  (LM Studio)
+- 127.0.0.1:11436 -> 127.0.0.1:11435 (Ollama thinking-off bridge)
+
+Security:
+- The default bind address is 127.0.0.1, so only apps on the Mac can reach the bridge.
+- --lan (or any non-loopback --host) binds 0.0.0.0 and requires a bearer token.
+  If PSYKO_BRIDGE_TOKEN / --token is not provided, a random token is generated and
+  printed once at startup; paste it into Action Model -> Local Server -> Token du pont local.
+- Only clients from loopback, RFC1918 LAN, link-local, or Tailscale CGNAT are accepted.
+- The bridge token is validated locally and never forwarded upstream.
 """
 from __future__ import annotations
 
+import argparse
+import hmac
 import http.client
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import os
+import secrets
 import signal
 import sys
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ALLOWED_NETS = (
     ipaddress.ip_network("127.0.0.0/8"),
@@ -24,9 +34,11 @@ ALLOWED_NETS = (
     ipaddress.ip_network("100.64.0.0/10"),
 )
 
+# Never forward credentials or browser metadata to the upstream model server.
 HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade", "host", "origin", "referer",
+    "authorization",
 }
 
 
@@ -42,13 +54,29 @@ def is_allowed(addr: str) -> bool:
         return False
 
 
-def make_handler(upstream_port: int, label: str):
+def is_loopback_host(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def make_handler(upstream_port: int, label: str, token: str = ""):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt: str, *args) -> None:
             sys.stderr.write(f"[stardive-{label}] {self.address_string()} - {fmt % args}\n")
             sys.stderr.flush()
+
+        def _authorized(self) -> bool:
+            if not token:
+                return True
+            supplied = self.headers.get("Authorization", "").strip()
+            expected = f"Bearer {token}"
+            return hmac.compare_digest(supplied, expected)
 
         def _forward(self) -> None:
             client_ip = self.client_address[0]
@@ -58,6 +86,14 @@ def make_handler(upstream_port: int, label: str):
                 self.end_headers()
                 self.wfile.write(b"Forbidden")
                 return
+            if not self._authorized():
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Bearer realm="psykostarsky"')
+                self.send_header("Content-Length", "12")
+                self.end_headers()
+                self.wfile.write(b"Unauthorized")
+                return
+
             length = int(self.headers.get("Content-Length", "0") or "0")
             body = self.rfile.read(length) if length > 0 else None
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
@@ -103,30 +139,57 @@ def make_handler(upstream_port: int, label: str):
         do_POST = _forward
         do_HEAD = _forward
 
-        def do_OPTIONS(self) -> None:
-            self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Headers", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
     return Handler
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="PsykoStarsky local model bridge")
+    parser.add_argument("--lan", action="store_true",
+                        help="bind 0.0.0.0 for iPhone/iPad on LAN or Tailscale (token required)")
+    parser.add_argument("--host", default=None,
+                        help="bind address (default 127.0.0.1, or 0.0.0.0 with --lan)")
+    parser.add_argument("--token", default=None,
+                        help="bearer token (default: PSYKO_BRIDGE_TOKEN; generated for non-loopback hosts)")
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
+    host = args.host or ("0.0.0.0" if args.lan else "127.0.0.1")
+    token = (args.token or os.environ.get("PSYKO_BRIDGE_TOKEN") or "").strip()
+    generated = False
+    if not is_loopback_host(host) and not token:
+        token = secrets.token_urlsafe(24)
+        generated = True
+
+    lm_port = int(os.environ.get("SD_LMSTUDIO_PORT", "1235"))
+    ollama_port = int(os.environ.get("SD_OLLAMA_PORT", "11436"))
     servers = [
-        ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("SD_LMSTUDIO_PORT", "1235"))), make_handler(1234, "lmstudio")),
-        ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("SD_OLLAMA_PORT", "11436"))), make_handler(11435, "ollama")),
+        ThreadingHTTPServer((host, lm_port), make_handler(1234, "lmstudio", token)),
+        ThreadingHTTPServer((host, ollama_port), make_handler(11435, "ollama", token)),
     ]
     for s in servers:
         s.daemon_threads = True
+
     def stop(*_):
         sys.exit(0)
+
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    sys.stderr.write("[stardive-bridge] listening LAN :1235->lmstudio:1234, :11436->ollama:11435\n")
+    sys.stderr.write(
+        f"[stardive-bridge] listening {host}:{lm_port}->lmstudio:1234, "
+        f"{host}:{ollama_port}->ollama:11435\n"
+    )
+    if token:
+        if generated:
+            sys.stderr.write("[stardive-bridge] LAN mode requires this bearer token (paste it in Action Model -> Local Server -> Token du pont local):\n")
+            sys.stderr.write(token + "\n")
+        else:
+            sys.stderr.write("[stardive-bridge] bearer token required (from PSYKO_BRIDGE_TOKEN or --token)\n")
+    else:
+        sys.stderr.write("[stardive-bridge] loopback only, no client token required\n")
     sys.stderr.flush()
+
     threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in servers]
     for t in threads:
         t.start()
