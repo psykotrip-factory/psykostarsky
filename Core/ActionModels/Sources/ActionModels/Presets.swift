@@ -82,9 +82,10 @@ extension ChatCompletionsActionModel {
         case .deepSeek:
             config.name = "deepseek-v4.1-flash"
             config.timeout = 12.0
+            config.extraBody["reasoning"] = ["effort": "none"]
             config.extraBody["provider"] = [
-                "order": ["modal/fast", "fireworks/ultrafast", "particle-ai/us/fast"],
-                "allow_fallbacks": false
+                "sort": "latency",
+                "allow_fallbacks": true
             ]
         case .hyFlash:
             config.name = "hy4.1-flash"
@@ -104,6 +105,7 @@ extension ChatCompletionsActionModel {
         case .geminiLite:
             config.name = "gemini-3.5-flash-lite"
             config.timeout = 12
+            config.coordinates = .normalized1000
             config.extraBody["provider"] = [
                 "order": ["google-vertex/global/priority", "google-ai-studio/priority", "google-vertex/global"],
                 "allow_fallbacks": true
@@ -111,7 +113,7 @@ extension ChatCompletionsActionModel {
         case .terra:
             config.name = "gpt-6.1-terra"
             config.timeout = 15
-            config.extraBody["provider"] = ["order": ["openai/fast", "openai"], "allow_fallbacks": false]
+            config.extraBody["provider"] = ["order": ["openai/fast", "openai"], "allow_fallbacks": true]
         case .gemini:
             config.name = "gemini-3.5-flash"
             config.timeout = 15
@@ -136,9 +138,6 @@ extension ChatCompletionsActionModel {
             // Keep fallbacks enabled so a renamed or temporarily down pinned tag never hard-fails with HTTP 404.
             config.extraBody["provider"] = ["order": [.string(providerTag)], "allow_fallbacks": true]
         } else if let routing, routing != .recommended || config.extraBody["provider"] == nil {
-            if routing == .ultrafast {
-                config.extraBody["service_tier"] = "ultrafast"
-            }
             let sort: String
             switch routing {
             case .ultrafast:
